@@ -573,6 +573,23 @@ check "a merge does not notify by default" test ! -e "$case_dir/curl.log"
 NOTIFY=all telegram review-next-pr.sh
 check "with NOTIFY=all, a merge notifies the owner" notified "merged into dev"
 
+new_case notify-on-dev
+cat >"$case_dir/rules.sh" <<'EOF'
+respond() {
+  case "$*" in
+    "pr list"*) echo "116 79" ;;
+    "issue list"*) echo "79" ;;
+  esac
+}
+EOF
+telegram label-merged-issues.sh
+check "an issue that reaches dev gets on-dev" logged "issue edit 79 --repo $REPO --add-label on-dev"
+check "an issue that reaches dev notifies the owner" notified "text=$REPO issue 79 is on dev"
+check "the message links the issue" notified "https://github.com/$REPO/issues/79"
+rm "$case_dir/curl.log"
+telegram label-merged-issues.sh
+check "an issue on dev notifies the owner once" test ! -e "$case_dir/curl.log"
+
 # promote.sh does the next step of a release each time the owner runs it. The release branch is main.
 promote_case() { # name, version on main, then commits for dev as "subject|version" pairs
   new_case "$1"

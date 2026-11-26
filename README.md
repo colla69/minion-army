@@ -110,7 +110,8 @@ You need `bash`, `git`, `flock`, `python3`, systemd, and the [`claude`](https://
    `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `agent.env`. Each time the loop stops and waits for
    you, the bot sends the project, the issue or pull request with its link, and the reason: a
    question of the worker, an approval that only you merge, 10 rounds without an approval, a
-   decision for a person, a fix agent or a hook that failed. With `NOTIFY=all` in the machine
+   decision for a person, a fix agent or a hook that failed. It also tells you when an issue reaches
+   `dev`, so you can try it. With `NOTIFY=all` in the machine
    config, it also sends the progress. A message never holds code, a diff or the text of an issue.
 
 The engine keeps its own clone of each project in `~/.cache/minion-army/projects/`. It never touches
