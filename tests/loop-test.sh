@@ -572,6 +572,21 @@ run update-pr-branches.sh
 check "a branch with needs-owner still gets the new dev" logged "pr update-branch 116 --repo $REPO"
 check "the branch update does not skip needs-owner" not_logged "-label:needs-owner"
 
+# A slot that works on a pull request holds its branch. A merge of dev would make its push fail.
+new_case update-skips-claimed
+cat >"$case_dir/rules.sh" <<EOF
+respond() {
+  case "\$*" in
+    "pr list"*) printf '116\tissue-116\tMERGEABLE\tchanges-requested\n' ;;
+    "api repos/$REPO/compare/"*) echo 2 ;;
+  esac
+}
+EOF
+mkdir -p "$(state)/claims"
+echo "$REPO pr 116" >"$(state)/claims/work-1"
+run update-pr-branches.sh
+check "a branch that a slot works on does not get the new dev" not_logged "pr update-branch 116"
+
 new_case review-skips-owner-comment
 review_rules "$sha"
 approve

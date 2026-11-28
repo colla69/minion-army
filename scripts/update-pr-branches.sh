@@ -2,6 +2,7 @@
 # Keeps each open agent pull request into dev up to date: GitHub merges dev into a branch that is
 # behind. A pull request with a merge conflict goes back to the fixer, which merges dev by hand.
 # This runs before the review, so the review reads a branch that holds the latest dev.
+# It leaves a pull request that a slot works on, so the branch does not move during the run.
 # It does not call Claude.
 # Usage: MINION_REPO=owner/name scripts/update-pr-branches.sh
 { # Bash reads this block in full before it runs it, so a change to this file during a run cannot break the run.
@@ -21,6 +22,8 @@ prs=$(gh pr list --repo "$REPO" --state open --base dev --author "$OWNER" \
 
 while IFS=$'\t' read -r number branch mergeable labels; do
   [[ -n "$number" ]] || continue
+  # A slot works on this branch. A merge of dev now would make its push fail. The next round updates it.
+  is_claimed "pr $number" && continue
   case "$mergeable" in
     CONFLICTING)
       # Only a pull request that waits for a review goes back. The fixer already has the others.
