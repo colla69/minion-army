@@ -68,8 +68,11 @@ if (($(count_answers) > answers)); then answered=true; fi
 # Removes only the labels that the pull request has.
 present() { local label; for label in "$@"; do [[ "$labels" != *" $label "* ]] || echo "$label"; done; }
 
-# A new commit or a new pull request body counts as a correction.
-if [[ "$now" != "$head" || "$now_body" != "$body" ]]; then
+# A change to the pull request's own diff or to its body counts as a correction. The fixer may merge dev,
+# so a new head commit alone does not: a merge of dev changes nothing of the pull request's own.
+own_diff() { git -C "$worktree" diff "origin/dev...$1"; }
+git_locked -C "$worktree" fetch -q origin dev "$branch"
+if [[ "$(own_diff "$head")" != "$(own_diff "$now")" || "$now_body" != "$body" ]]; then
   if [[ "$asked" == true && "$answered" == false ]]; then
     gh pr comment "$number" --repo "$REPO" --body "**Fixer:** I pushed $now for your comment." >/dev/null
   fi

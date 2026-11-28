@@ -468,7 +468,28 @@ respond() {
 }
 EOF
 }
-fix_pushes() { echo 'echo 0000000000000000000000000000000000000001 >"$FAKE/head"' >>"$case_dir/claude-action.sh"; }
+# The fake claude runs in the worktree of the pull request, so it can commit and push for real.
+fix_pushes() {
+  cat >>"$case_dir/claude-action.sh" <<'EOF'
+echo correction >>fixed.txt
+git add fixed.txt
+git -c user.email=test@example.org -c user.name=Test commit -q -m correction
+git push -q origin HEAD:issue-116
+git rev-parse HEAD >"$FAKE/head"
+EOF
+}
+# Brings a new commit of dev into the pull request, and changes nothing of its own.
+fix_merges_dev() {
+  echo "newer dev" >"$seed/dev.txt"
+  commit_seed "made-up newer dev"
+  push_seed
+  cat >>"$case_dir/claude-action.sh" <<'EOF'
+git fetch -q origin dev
+git -c user.email=test@example.org -c user.name=Test merge -q --no-ff --no-edit origin/dev
+git push -q origin HEAD:issue-116
+git rev-parse HEAD >"$FAKE/head"
+EOF
+}
 fix_answers() { echo 'echo 1 >"$FAKE/answers"' >>"$case_dir/claude-action.sh"; }
 
 new_case fix-findings
@@ -505,6 +526,20 @@ check "a run with no answer and no change tells the owner" logged "The worker st
 check "a run with no answer and no change notifies the owner" notified "needs you"
 check "a run with no answer and no change waits with needs-input" logged "--add-label needs-input"
 check "a run with no answer and no change keeps needs-owner" not_logged "--remove-label needs-owner"
+
+new_case fix-owner-merge-only
+fix_rules needs-owner true
+fix_merges_dev
+run fix-next-pr.sh
+check "a merge of dev alone gets no answer from the script" not_logged "**Fixer:** I pushed"
+check "a merge of dev alone waits with needs-input" logged "--add-label needs-input"
+check "a merge of dev alone does not go back to the review" not_logged "--add-label needs-review"
+
+new_case fix-findings-merge-only
+fix_rules changes-requested false
+fix_merges_dev
+run fix-next-pr.sh
+check "a merge of dev alone is no correction" logged "--add-label needs-input"
 
 new_case fix-findings-with-owner-label
 fix_rules "changes-requested needs-owner" false
