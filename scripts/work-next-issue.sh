@@ -41,11 +41,21 @@ while true; do
 
   branch=issue-$issue
   worktree=$project/$branch
+  # The owner hears about a skipped issue once, not in every round. A good setup resets this.
+  told=$project/skip-notified-$issue
   prepare_worktree "$worktree" origin/dev
-  if git_locked -C "$worktree" switch -q -C "$branch"; then break; fi
+  if error=$(git_locked -C "$worktree" switch -q -C "$branch" 2>&1); then
+    rm -f "$told"
+    break
+  fi
   remove_worktree "$worktree"
   release
-  echo "$REPO: issue $issue: the branch $branch could not be set up. The slot skips the issue." >&2
+  echo "$REPO: issue $issue: the branch $branch could not be set up, so the slot skips the issue: $error" >&2
+  if [[ ! -e "$told" ]]; then
+    touch "$told"
+    notify owner "$REPO issue $issue needs you: no slot can start it, because its branch $branch could not be set up: $error" \
+      "$(issue_link "$issue")"
+  fi
   [[ -z "${1:-}" ]] || exit 1
   skipped+=("$issue")
 done

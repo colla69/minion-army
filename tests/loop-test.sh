@@ -744,13 +744,26 @@ respond() {
   esac
 }
 EOF
-run work-next-issue.sh
+telegram work-next-issue.sh
 status=$?
 check "a slot skips an issue whose setup fails" not_claude_ran "/minion:work-issue 103"
 check "a slot starts the next issue after a failed setup" claude_ran "/minion:work-issue 104"
 check "a slot that skips an issue still ends with exit code 0" test "$status" -eq 0
 check "a skipped issue gets no in-progress" not_logged "issue edit 103 --repo $REPO --add-label in-progress"
 check "a slot logs the issue that it skipped" grep -q "issue 103" "$case_dir/out.log"
+telegram work-next-issue.sh
+telegram work-next-issue.sh
+check "a skipped issue notifies the owner" notified "text=$REPO issue 103 needs you"
+check "a skipped issue notifies the owner only once" test "$(grep -c "issue 103 needs you: no slot can start it" "$case_dir/curl.log")" -eq 1
+rm "$project/fix-109/draft.txt"
+git -C "$project/clone" worktree remove "$project/fix-109"
+telegram work-next-issue.sh
+git -C "$project/clone" worktree remove --force "$project/issue-103"
+git -C "$project/clone" branch -q -D issue-103
+leave_worktree fix-109 issue-103
+telegram work-next-issue.sh
+check "an issue that is skipped again after a good setup notifies again" \
+  test "$(grep -c "issue 103 needs you: no slot can start it" "$case_dir/curl.log")" -eq 2
 
 if [ "$failures" -ne 0 ]; then
   echo "loop-test: $failures failure(s)" >&2
