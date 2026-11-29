@@ -198,12 +198,13 @@ unfinished_blockers() { # issue
     '[.[] | select(.state == "open" and ((.labels | map(.name) | index("on-dev")) | not))] | length'
 }
 
-# Prints the oldest issue with the label that has no unfinished blocker.
+# Prints the oldest issue with the label that has no unfinished blocker, and is not one of the skipped issues.
 # A failed lookup prints no count, so the issue counts as blocked until the next round.
-next_unblocked_issue() { # label
-  local candidate
+next_unblocked_issue() { # label, skipped issues...
+  local candidate skipped=" ${*:2} "
   for candidate in $(gh issue list --repo "$REPO" --state open --label "$1" --author "$OWNER" --limit 100 \
     --search "-label:in-progress -label:needs-input" --json number --jq 'sort_by(.number) | .[].number'); do
+    [[ "$skipped" == *" $candidate "* ]] && continue
     is_claimed "issue $candidate" && continue
     if [[ "$(unfinished_blockers "$candidate")" == 0 ]]; then
       echo "$candidate"

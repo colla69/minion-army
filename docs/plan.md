@@ -41,7 +41,7 @@ describes the flow, the labels and the guards. minion-army keeps that flow.
 | Worker | `work-next-issue.sh`, skill `work-issue` | The flow is. The tool list and the build commands are not |
 | Review and merge | `review-next-pr.sh`, skill `review-pr` | The flow is. The owner-only paths and the scans are not |
 | Corrections | `fix-next-pr.sh`, skill `fix-pr` | The flow is. The tool list is not |
-| Housekeeping | `update-pr-branches.sh`, `label-merged-issues.sh` | Yes |
+| Housekeeping | `update-pr-branches.sh`, `label-merged-issues.sh`, `remove-closed-worktrees.sh` | Yes |
 | Promotion | skill `promote` | The steps are. Reading and setting the version is Maven |
 | Deploy | `deploy-dev.sh`, `deploy-live.sh` | No. Each project deploys in its own way |
 | Project checks | `privacy-scan.sh`, `law.sh`, agent `tax-law-checker` | No. They stay in `makeMyTaxes` |

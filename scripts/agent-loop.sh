@@ -20,6 +20,7 @@ for repo in "${REPOS[@]}"; do
   deploy_dev
   MINION_REPO=$repo "$scripts/update-pr-branches.sh"
   MINION_REPO=$repo "$scripts/label-merged-issues.sh"
+  MINION_REPO=$repo "$scripts/remove-closed-worktrees.sh"
 done
 release_stale_claims
 

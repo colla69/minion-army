@@ -15,30 +15,40 @@ if ! load_project "${MINION_REPO:?Set MINION_REPO to owner/name.}"; then
   exit 0
 fi
 
-lock_choice
-issue=${1:-$(next_unblocked_issue "$LABEL")}
-if [[ -z "$issue" ]]; then
-  echo "$REPO: no issue waits."
-  exit 0
-fi
-if is_claimed "issue $issue"; then
-  echo "$REPO: another slot works on issue $issue."
-  exit 0
-fi
-claim "issue $issue"
+# An issue whose branch cannot be set up, for example because another worktree holds it, is skipped,
+# and the slot tries the next issue. So one bad issue cannot block the queue of the project.
+skipped=()
+while true; do
+  lock_choice
+  issue=${1:-$(next_unblocked_issue "$LABEL" "${skipped[@]}")}
+  if [[ -z "$issue" ]]; then
+    echo "$REPO: no issue waits."
+    exit 0
+  fi
+  if is_claimed "issue $issue"; then
+    echo "$REPO: another slot works on issue $issue."
+    exit 0
+  fi
+  claim "issue $issue"
 
-# The label is the guard: on a public repository, only the owner can set it.
-labelled=$(gh issue view "$issue" --repo "$REPO" --json labels,author \
-  --jq "(.author.login == \"$OWNER\") and (.labels | map(.name) | index(\"$LABEL\") != null)")
-if [[ "$labelled" != "true" ]]; then
-  echo "$REPO: issue $issue is not from $OWNER with the label $LABEL." >&2
-  exit 1
-fi
+  # The label is the guard: on a public repository, only the owner can set it.
+  labelled=$(gh issue view "$issue" --repo "$REPO" --json labels,author \
+    --jq "(.author.login == \"$OWNER\") and (.labels | map(.name) | index(\"$LABEL\") != null)")
+  if [[ "$labelled" != "true" ]]; then
+    echo "$REPO: issue $issue is not from $OWNER with the label $LABEL." >&2
+    exit 1
+  fi
 
-branch=issue-$issue
-worktree=$project/$branch
-prepare_worktree "$worktree" origin/dev
-git_locked -C "$worktree" switch -q -C "$branch"
+  branch=issue-$issue
+  worktree=$project/$branch
+  prepare_worktree "$worktree" origin/dev
+  if git_locked -C "$worktree" switch -q -C "$branch"; then break; fi
+  remove_worktree "$worktree"
+  release
+  echo "$REPO: issue $issue: the branch $branch could not be set up. The slot skips the issue." >&2
+  [[ -z "${1:-}" ]] || exit 1
+  skipped+=("$issue")
+done
 
 gh issue edit "$issue" --repo "$REPO" --add-label in-progress >/dev/null
 

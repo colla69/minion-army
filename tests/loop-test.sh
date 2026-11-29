@@ -710,6 +710,48 @@ check "a merge by the owner deploys dev once" test "$(wc -l <"$case_dir/deploy.l
 run agent-loop.sh
 check "the next round does not deploy again" test "$(wc -l <"$case_dir/deploy.log")" -eq 1
 
+# Adds a worktree to the clone of the project that holds a branch, as a fixer leaves it behind.
+leave_worktree() { # folder, branch
+  [[ -d "$project/clone/.git" ]] || git clone -q -b dev "$origin" "$project/clone"
+  git -C "$project/clone" worktree add -q -b "$2" "$project/$1" origin/dev
+}
+
+# A fixer worktree stays after its run. Once its pull request is closed, the next round removes it,
+# unless it holds changes that are not committed.
+new_case stale-fix-worktree
+printf 'WORKERS=0\nREVIEWERS=0\n' >>"$case_dir/machine.conf"
+leave_worktree fix-109 issue-103
+leave_worktree fix-110 issue-110
+leave_worktree fix-111 issue-111
+echo "not committed" >"$project/fix-111/draft.txt"
+echo 'respond() { case "$*" in "pr list"*) echo 110 ;; esac; }' >"$case_dir/rules.sh"
+run agent-loop.sh
+check "the worktree of a closed pull request goes" test ! -e "$project/fix-109"
+check "the worktree of an open pull request stays" test -d "$project/fix-110"
+check "a worktree with changes that are not committed stays" test -f "$project/fix-111/draft.txt"
+
+# Another worktree holds the branch of the first issue. The slot skips it and starts the second issue.
+new_case held-branch
+leave_worktree fix-109 issue-103
+echo "keeps the worktree" >"$project/fix-109/draft.txt"
+cat >"$case_dir/rules.sh" <<'EOF'
+respond() {
+  case "$*" in
+    "issue list"*) printf '103\n104\n' ;;
+    *dependencies/blocked_by*) echo 0 ;;
+    "issue view"*) echo true ;;
+    "pr list"*) printf 'issue-104\thttps://example.org/pull/130\n' ;;
+  esac
+}
+EOF
+run work-next-issue.sh
+status=$?
+check "a slot skips an issue whose setup fails" not_claude_ran "/minion:work-issue 103"
+check "a slot starts the next issue after a failed setup" claude_ran "/minion:work-issue 104"
+check "a slot that skips an issue still ends with exit code 0" test "$status" -eq 0
+check "a skipped issue gets no in-progress" not_logged "issue edit 103 --repo $REPO --add-label in-progress"
+check "a slot logs the issue that it skipped" grep -q "issue 103" "$case_dir/out.log"
+
 if [ "$failures" -ne 0 ]; then
   echo "loop-test: $failures failure(s)" >&2
   exit 1
