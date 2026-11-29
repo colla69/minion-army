@@ -29,7 +29,9 @@ The argument is the pull request number. Nobody answers while you run.
 
 1. Read `gh pr view <number> --json title,body,author,reviews,comments,statusCheckRollup`, and read
    `CLAUDE.md`.
-2. If CI failed, find the cause with the failing test. If there is a merge conflict, run
+2. If CI failed, run `gh pr checks <number>` and take the run ID from the link of each failed check.
+   Read its log with `gh run view <run ID> --log-failed`, and find the cause with the failing test.
+   If there is a merge conflict, run
    `git fetch origin dev` and `git merge origin/dev`.
 3. Make the corrections, with tests. If a finding or an owner comment says that the pull request
    body is out of date, write the new body to a file outside the repository and run

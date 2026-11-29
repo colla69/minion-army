@@ -499,6 +499,7 @@ run fix-next-pr.sh
 check "a correction goes back to the review" logged "--add-label needs-review"
 check "a correction removes changes-requested" logged "--remove-label changes-requested"
 check "a correction posts no answer of the script" not_logged "**Fixer:** I pushed"
+check "the fix agent may read the log of a failed CI run" claude_ran "Bash(gh run view:*)"
 
 new_case fix-owner-question
 fix_rules needs-owner true

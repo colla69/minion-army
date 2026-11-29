@@ -56,7 +56,7 @@ status=0
     "Bash(git add:*)" "Bash(git rm:*)" "Bash(git mv:*)" "Bash(git commit:*)" \
     "Bash(git fetch origin dev)" "Bash(git merge origin/dev:*)" \
     "Bash(git push:*)" \
-    "Bash(gh pr view:*)" "Bash(gh pr edit:*)" "Bash(gh pr comment $number:*)" "Bash(gh pr diff:*)" "Bash(gh pr checks:*)" "Bash(gh issue view:*)" \
+    "Bash(gh pr view:*)" "Bash(gh pr edit:*)" "Bash(gh pr comment $number:*)" "Bash(gh pr diff:*)" "Bash(gh pr checks:*)" "Bash(gh run view:*)" "Bash(gh issue view:*)" \
     "${WORKER_TOOLS[@]}" \
     --disallowedTools "Bash(*--no-verify*)" "Bash(git push*--force*)" "Bash(git push*-f*)" "Bash(git push*+*)"
 ) || status=$?
