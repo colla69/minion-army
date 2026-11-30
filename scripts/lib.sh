@@ -15,6 +15,13 @@ export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1='!gh auth git-crede
 # by hand gets a slot of its own. A slot runs one script at a time.
 AGENT_SLOT=${AGENT_SLOT:-manual-$$}
 
+# Claude Code moves a shell command that runs longer than its timeout to the background, and the agent
+# then waits for it with a guessed sleep. A long timeout keeps a full test run in the foreground, so the
+# agent goes on as soon as the tests end. The machine config can change AGENT_COMMAND_MINUTES.
+AGENT_COMMAND_MINUTES=${AGENT_COMMAND_MINUTES:-20}
+export BASH_DEFAULT_TIMEOUT_MS=$((AGENT_COMMAND_MINUTES * 60000))
+export BASH_MAX_TIMEOUT_MS=$BASH_DEFAULT_TIMEOUT_MS
+
 # Reads the settings of this machine: the projects and the number of slots.
 load_machine_config() {
   REPOS=()
@@ -27,8 +34,9 @@ load_machine_config() {
     # shellcheck source=/dev/null
     source "$config"
   fi
-  # The slots and the scripts that they start send their messages at this level.
-  export NOTIFY
+  # The slots and the scripts that they start send their messages at this level, and give their
+  # agents this timeout.
+  export NOTIFY AGENT_COMMAND_MINUTES
   discover_repos
 }
 

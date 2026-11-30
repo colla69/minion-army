@@ -38,7 +38,8 @@ The argument is the pull request number. Nobody answers while you run.
    `gh pr edit <number> --body-file <file>`. The body must describe the change as it is now. Use
    `gh pr edit` only for the body: do not change labels, the title, the base or the reviewers.
 4. Run the checks that the project rules or `CLAUDE.md` name, and only the tests that cover your
-   correction. If a check still fails after two serious attempts, stop without a push.
+   correction. Run each check in the foreground and wait for it to end. Never start a check in
+   the background, and never wait for one with `sleep`. If a check still fails after two serious attempts, stop without a push.
 5. If there are changes, commit with Conventional Commits, and run `git push origin HEAD`. Do not
    change the history.
 6. Answer each owner comment or owner review that came after the last comment that starts with

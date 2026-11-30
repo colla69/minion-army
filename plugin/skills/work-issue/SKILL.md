@@ -37,7 +37,8 @@ pull request. The review agent and the owner decide what happens to it.
 3. Read `CLAUDE.md`, then the code that the issue touches.
 4. Make the change, with tests. A change to behavior gets a test that fails if the change breaks.
 5. Run the checks that the project rules or `CLAUDE.md` name, and only the tests that cover your
-   change. If a check still fails after two serious attempts, comment on the issue with the failure,
+   change. Run each check in the foreground and wait for it to end. Never start a check in
+   the background, and never wait for one with `sleep`. If a check still fails after two serious attempts, comment on the issue with the failure,
    and stop.
 6. If the agent `marketplace-base:reviewer` exists, start it with the diff. Fix each real problem and
    run step 5 again. Do this at most twice, and list what remains in the pull request.

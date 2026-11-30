@@ -47,7 +47,7 @@ respond "$@"
 EOF
   cat >"$case_dir/bin/claude" <<'EOF'
 #!/usr/bin/env bash
-echo "$*" >>"$FAKE/claude.log"
+echo "$* TIMEOUT=${BASH_DEFAULT_TIMEOUT_MS:-}/${BASH_MAX_TIMEOUT_MS:-}" >>"$FAKE/claude.log"
 if [[ -f "$FAKE/claude-action.sh" ]]; then source "$FAKE/claude-action.sh"; fi
 EOF
   # Stands in for curl, which sends the Telegram messages. It logs the arguments and the config file.
@@ -291,6 +291,7 @@ MINION_INSTALLED_PLUGINS=$case_dir/installed.json run work-next-issue.sh
 check "the worker gets a plugin that the project enables" claude_ran "--plugin-dir $case_dir/plugins/standard"
 check "the worker does not get a plugin at user scope twice" not_claude_ran "$case_dir/plugins/everywhere"
 check "a missing plugin does not stop the worker" claude_ran "/minion:work-issue 104"
+check "a shell command of the worker may run 20 minutes in the foreground" claude_ran "TIMEOUT=1200000/1200000"
 
 # The worker names its branch issue-104-annexes. The script still finds the pull request.
 new_case branch-suffix
@@ -389,6 +390,15 @@ echo "echo 'VERDICT: APPROVE $sha'" >"$case_dir/claude-action.sh"
 run review-next-pr.sh
 check "an approval of the exact commit merges" logged "pr merge 116 --repo $REPO --merge --match-head-commit $sha"
 check "the review gets the skills of the engine" claude_ran "/minion:review-pr 116 $sha"
+check "a shell command of the review may run 20 minutes in the foreground" claude_ran "TIMEOUT=1200000/1200000"
+
+# The machine config sets how long a shell command of an agent may run before it goes to the background.
+new_case command-minutes
+review_rules "$sha"
+echo "echo 'VERDICT: APPROVE $sha'" >"$case_dir/claude-action.sh"
+echo "AGENT_COMMAND_MINUTES=30" >>"$case_dir/machine.conf"
+run agent-slot.sh review
+check "the machine config sets how long a shell command of an agent may run" claude_ran "TIMEOUT=1800000/1800000"
 
 new_case review-approves-other-commit
 review_rules "$sha"
@@ -499,6 +509,7 @@ run fix-next-pr.sh
 check "a correction goes back to the review" logged "--add-label needs-review"
 check "a correction removes changes-requested" logged "--remove-label changes-requested"
 check "a correction posts no answer of the script" not_logged "**Fixer:** I pushed"
+check "a shell command of the fixer may run 20 minutes in the foreground" claude_ran "TIMEOUT=1200000/1200000"
 check "the fix agent may read the log of a failed CI run" claude_ran "Bash(gh run view:*)"
 
 new_case fix-owner-question

@@ -16,3 +16,7 @@ NOTIFY=owner
 # The number of slots for the whole machine: WORKERS for new issues and corrections, REVIEWERS for reviews.
 WORKERS=2
 REVIEWERS=2
+
+# How many minutes a shell command of an agent, such as a full test run, may run in the foreground.
+# A longer command goes to the background, and the agent waits for it with a guessed sleep.
+AGENT_COMMAND_MINUTES=20
