@@ -309,6 +309,22 @@ CI while it chooses, and skips a pull request whose CI is pending. A pull reques
 minutes after its newest commit goes to the owner with `needs-input`, because that CI will not start
 on its own.
 
+### Two slots no longer take the same pull request — done on 2026-12-02
+
+The check for a claim piped `cat` into `grep -q`. When grep found the claim and stopped before cat
+was done, cat died of SIGPIPE, and under `pipefail` the check reported no claim. About one check in
+250 failed this way. Then a second fix agent took a pull request that another fix agent was still
+working on, in the same worktree. The same miss let `update-pr-branches.sh` merge dev into a branch
+that a fix agent held. Now grep reads the claim files itself.
+
+### The fix script pushes commits that the fix agent could not push — done on 2026-12-02
+
+When the branch moved during a fix, the push of the fix agent failed, and its commits stayed in the
+worktree. The run then ended with `needs-input`, as if the agent had done nothing. Now the script
+fetches the branch after the run. If the worktree holds commits that the branch lacks, the script
+merges the branch and pushes. Only a merge conflict gives `needs-input`, with a comment that names
+the conflict.
+
 ## 5. Open questions
 
 1. **Closing pull requests.** Today nothing closes a pull request without a merge. Not decided yet.

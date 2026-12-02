@@ -45,6 +45,9 @@ flowchart TD
    A worker that stopped leaves its worktree `issue-N`, and that worktree holds the branch. The fix
    agent removes it first. If it has changes that are not committed, the fix agent stops, labels
    the pull request `needs-input` and tells the owner.
+   If the branch moved during the run and the push of the fix agent failed, the script merges the
+   branch and pushes the commits. On a merge conflict, the pull request gets `needs-input`, the
+   commits stay in the worktree `fix-N`, and the owner gets a message.
 5. **Merge.** On an approval of the exact commit that the review read, the script merges into `dev`.
    The issue gets the label `on-dev`, and the hook `deploy-dev` of the project updates the dev
    environment. A gate stops only this step: if the pull request changes a path that only the owner

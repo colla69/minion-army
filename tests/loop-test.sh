@@ -217,6 +217,29 @@ check "a review takes the pull request that no other slot has" logged "pr checks
 check "a review leaves the pull request of another slot" not_logged "pr checks 116"
 check "a review removes its claim at the end" test "$(ls "$(state)/claims")" = review-9
 
+# A claim still counts when grep stops before the last claim file is read. A pipe from cat into
+# grep -q then failed under pipefail, and a second slot took the same pull request. The FIFO holds
+# back the last file, so the old pipe failed each time.
+new_case claimed-pr-slow-claims
+cat >"$case_dir/rules.sh" <<'EOF'
+respond() {
+  case "$*" in
+    "pr list"*) printf '116\n117\n' ;;
+    "pr checks"*) echo pending ;;
+  esac
+}
+EOF
+mkdir -p "$(state)/claims"
+echo "$REPO pr 116" >"$(state)/claims/review-8"
+mkfifo "$(state)/claims/review-9"
+# For each reader, the writer waits a moment before it writes. stop_holders ends it.
+bash -c "while :; do exec 3>'$(state)/claims/review-9'; sleep 0.5; echo '$REPO pr 1' >&3; exec 3>&-; done" 2>/dev/null &
+holders+=($!)
+hold_slot review-8
+run review-next-pr.sh
+stop_holders
+check "a review leaves a claimed pull request when grep stops early" not_logged "pr checks 116"
+
 # An issue that another slot works on is not taken.
 new_case claimed-issue
 cat >"$case_dir/rules.sh" <<'EOF'
@@ -560,14 +583,13 @@ telegram() { TELEGRAM_BOT_TOKEN=made-up-token TELEGRAM_CHAT_ID=42 run "$@"; }
 # answers in files, so the fake claude can push a commit or answer.
 fix_rules() { # labels, whether an owner comment waits
   git -C "$seed" push -q origin dev:issue-116
-  echo "$sha" >"$case_dir/head"
   echo 0 >"$case_dir/answers"
   cat >"$case_dir/rules.sh" <<EOF
 respond() {
   case "\$*" in
     "pr list"*) echo 116 ;;
     "pr view 116 --repo $REPO --json headRefName"*) echo issue-116 ;;
-    "pr view 116 --repo $REPO --json headRefOid"*) cat "\$FAKE/head" ;;
+    "pr view 116 --repo $REPO --json headRefOid"*) git --git-dir="$origin" rev-parse issue-116 ;;
     "pr view 116 --repo $REPO --json body"*) echo "made-up body" ;;
     "pr view 116 --repo $REPO --json labels"*) echo "$1" ;;
     "pr view 116 --repo $REPO --json comments"*owner_comment_waits*) echo $2 ;;
@@ -583,7 +605,6 @@ echo correction >>fixed.txt
 git add fixed.txt
 git -c user.email=test@example.org -c user.name=Test commit -q -m correction
 git push -q origin HEAD:issue-116
-git rev-parse HEAD >"$FAKE/head"
 EOF
 }
 # Brings a new commit of dev into the pull request, and changes nothing of its own.
@@ -595,7 +616,6 @@ fix_merges_dev() {
 git fetch -q origin dev
 git -c user.email=test@example.org -c user.name=Test merge -q --no-ff --no-edit origin/dev
 git push -q origin HEAD:issue-116
-git rev-parse HEAD >"$FAKE/head"
 EOF
 }
 fix_answers() { echo 'echo 1 >"$FAKE/answers"' >>"$case_dir/claude-action.sh"; }
@@ -609,6 +629,43 @@ check "a correction removes changes-requested" logged "--remove-label changes-re
 check "a correction posts no answer of the script" not_logged "**Fixer:** I pushed"
 check "a shell command of the fixer may run 20 minutes in the foreground" claude_ran "TIMEOUT=1200000/1200000"
 check "the fix agent may read the log of a failed CI run" claude_ran "Bash(gh run view:*)"
+
+# Another push moves the branch while the fixer works, so the push of the fixer fails. The script
+# merges the branch and pushes the commit of the fixer. $1 is the file that the other push changes.
+fix_branch_moves() { # file
+  cat >>"$case_dir/claude-action.sh" <<EOF
+start=\$(git rev-parse HEAD)
+echo other >$1
+git add $1
+git -c user.email=test@example.org -c user.name=Test commit -q -m other
+git push -q origin HEAD:issue-116
+git reset -q --hard "\$start"
+echo correction >>fixed.txt
+git add fixed.txt
+git -c user.email=test@example.org -c user.name=Test commit -q -m correction
+git push -q origin HEAD:issue-116 2>/dev/null || true
+EOF
+}
+# The merge of the script needs a name, as on the machine of the owner.
+export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.org GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.org
+
+new_case fix-branch-moved
+fix_rules changes-requested false
+fix_branch_moves other.txt
+run fix-next-pr.sh
+check "a fix on a branch that moved reaches the branch" git --git-dir="$origin" cat-file -e issue-116:fixed.txt
+check "a fix on a branch that moved keeps the other push" git --git-dir="$origin" cat-file -e issue-116:other.txt
+check "a fix on a branch that moved goes back to the review" logged "--add-label needs-review"
+check "a fix on a branch that moved does not wait for the owner" not_logged "--add-label needs-input"
+
+new_case fix-branch-moved-conflict
+fix_rules changes-requested false
+fix_branch_moves fixed.txt
+run fix-next-pr.sh
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+check "a fix with a conflict waits for the owner" logged "--add-label needs-input"
+check "a fix with a conflict names the conflict" logged "the merge of it has a conflict"
+check "a fix with a conflict keeps its commit in the worktree" git -C "$project/fix-116" log -1 --format=%s HEAD
 
 # Adds a worktree to the clone of the project that holds a branch, as a fixer leaves it behind.
 leave_worktree() { # folder, branch

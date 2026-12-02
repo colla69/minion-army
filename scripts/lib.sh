@@ -164,7 +164,8 @@ claim() { # "issue N" or "pr N"
   flock -u 7
 }
 release() { rm -f "$state/claims/$AGENT_SLOT"; }
-is_claimed() { cat "$state"/claims/* 2>/dev/null | grep -qx "$REPO $1"; }
+# grep reads the files itself. A pipe from cat fails under pipefail when grep stops at the first match.
+is_claimed() { grep -qsx "$REPO $1" "$state"/claims/*; }
 
 # Removes the claim of a slot that stopped without its cleanup, for example after a kill.
 # The slot lock is free only when no run of that slot is active.
