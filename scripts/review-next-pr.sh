@@ -44,7 +44,10 @@ paths_on_hold() {
 on_hold() { # pull request, its paths separated by spaces
   local held path
   while IFS=$'\t' read -r held path; do
-    [[ -n "$held" ]] && ((held < $1)) && [[ " $2 " == *" $path "* ]] && return 0
+    if [[ -n "$held" ]] && ((held < $1)) && [[ " $2 " == *" $path "* ]]; then
+      echo "$REPO: pull request $1 waits for pull request $held (merge conflict)." >&2
+      return 0
+    fi
   done <<<"$held_paths"
   return 1
 }

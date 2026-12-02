@@ -496,6 +496,7 @@ touch "$project/conflict-100"
 approve
 HELD_FILES=src/example.sh run review-next-pr.sh
 check "a newer pull request that changes the same files waits" claude_never_ran
+check "the log names the hold" grep -qF "pull request 116 waits for pull request 100 (merge conflict)" "$case_dir/out.log"
 
 new_case conflict-other-files
 review_rules "$sha"
