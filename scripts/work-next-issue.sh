@@ -95,8 +95,8 @@ while IFS=$'\t' read -r head url; do
     pull_request=$url
     break
   fi
-done < <(gh pr list --repo "$REPO" --state open --base dev --author "$OWNER" --limit 100 \
-  --json headRefName,url --jq '.[] | [.headRefName, .url] | @tsv')
+done < <(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 500 \
+  --json author,headRefName,url --jq '.[] | select(.author.login == env.OWNER) | [.headRefName, .url] | @tsv')
 if [[ -n "$pull_request" ]]; then
   gh pr edit "$pull_request" --repo "$REPO" --add-label needs-review >/dev/null
   echo "$REPO: issue $issue: $pull_request"

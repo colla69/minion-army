@@ -22,6 +22,7 @@ check() { # description, command...
   fi
 }
 logged() { grep -qF -- "$1" "$case_dir/gh.log"; }
+logged_anywhere() { local text; for text; do grep -qF -- "$text" "$work"/*/gh.log || return 1; done; }
 not_logged() { ! grep -qF -- "$1" "$case_dir/gh.log" 2>/dev/null; }
 claude_ran() { grep -qF -- "$1" "$case_dir/claude.log" 2>/dev/null; }
 claude_never_ran() { [[ ! -s "$case_dir/claude.log" ]]; }
@@ -41,7 +42,7 @@ new_case() { # name, [bare]
 
   cat >"$case_dir/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-echo "$*" >>"$FAKE/gh.log"
+printf "%s" "$*" | tr "\n" " " >>"$FAKE/gh.log"; echo >>"$FAKE/gh.log" # one line for each call
 source "$FAKE/rules.sh"
 respond "$@"
 EOF
@@ -587,7 +588,7 @@ fix_answers
 telegram fix-next-pr.sh
 check "a comment of the owner on a pull request for the owner starts the fix agent" claude_ran "/minion:fix-pr 116"
 check "the fix agent may answer on the pull request" claude_ran "Bash(gh pr comment 116:*)"
-check "an owner review counts as a comment" logged "number,isCrossRepository,labels,comments,reviews"
+check "an owner review counts as a comment" logged "labels,comments,reviews"
 check "an answer alone keeps needs-owner" not_logged "--remove-label needs-owner"
 check "an answer alone does not go back to the review" not_logged "--add-label needs-review"
 check "an answer notifies the owner" notified "text=$REPO pull request 116: the fix agent answered your comment"
@@ -845,6 +846,16 @@ leave_worktree fix-109 issue-103
 telegram work-next-issue.sh
 check "an issue that is skipped again after a good setup notifies again" \
   test "$(grep -c "issue 103 needs you: no slot can start it" "$case_dir/curl.log")" -eq 2
+
+# GitHub's search index lags behind labels and new pull requests by minutes. With --author, --label or
+# --search, gh pr list and gh issue list use search, so the scripts filter in --jq instead.
+search_calls() { grep -hE '^(pr|issue) list .*(--author|--label|--search)' "$work"/*/gh.log; }
+check "no list call uses GitHub search" test -z "$(search_calls)"
+# The lists that choose work keep only the owner's issues and pull requests.
+unfiltered_choices() { grep -hE "^(pr list .*--state open --base dev|issue list .*env.LABEL)" "$work"/*/gh.log | grep -vF "author.login == env.OWNER" || true; }
+check "each list that chooses work keeps only the owner's" test -z "$(unfiltered_choices)"
+check "the issue list ran" logged_anywhere 'env.LABEL'
+check "the next issue leaves out in-progress and needs-input" logged_anywhere 'index("in-progress")' 'index("needs-input")'
 
 if [ "$failures" -ne 0 ]; then
   echo "loop-test: $failures failure(s)" >&2

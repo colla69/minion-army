@@ -285,6 +285,14 @@ project folder of the cache marks the hold. The hold ends when the review finds 
 pull request is closed, or after 3 hours, so one stuck pull request cannot stop the queue. A cap on
 the rounds was not chosen: it stops the work until the owner can answer.
 
+### The lists read GitHub without its search index — done on 2026-12-02
+
+With `--author`, `--label` or `--search`, `gh pr list` and `gh issue list` ask GitHub's search
+index, which lags minutes behind a new label or pull request. A slot then saw old labels and did
+nothing, or the same work twice. Now each list asks for up to 500 items without those flags, and
+`--jq` keeps only the items of the owner with the right labels. The guard that only the owner's
+issues and pull requests are taken stays the same; it only moved into the filter.
+
 ## 5. Open questions
 
 1. **Closing pull requests.** Today nothing closes a pull request without a merge. Not decided yet.

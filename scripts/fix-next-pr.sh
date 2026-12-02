@@ -14,9 +14,9 @@ if ! load_project "${MINION_REPO:?Set MINION_REPO to owner/name.}"; then
 fi
 
 lock_choice
-number=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --author "$OWNER" \
-  --json number,isCrossRepository,labels,comments,reviews \
-  --jq "$OWNER_COMMENT_WAITS"'[.[] | select(.isCrossRepository | not)
+number=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 500 \
+  --json number,author,isCrossRepository,labels,comments,reviews \
+  --jq "$OWNER_COMMENT_WAITS"'[.[] | select(.author.login == env.OWNER) | select(.isCrossRepository | not)
     | select(([.labels[].name] | index("changes-requested"))
       or owner_comment_waits)]
     | sort_by(.number) | .[].number' |

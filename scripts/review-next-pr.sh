@@ -57,9 +57,10 @@ on_hold() { # pull request, its paths separated by spaces
 # A comment of the owner goes to the fix agent first, so a merge cannot pass over it.
 lock_choice
 held_paths=$(paths_on_hold)
-number=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --label needs-review --author "$OWNER" \
-  --json number,isCrossRepository,comments,reviews,files \
-  --jq "$OWNER_COMMENT_WAITS"'[.[] | select(.isCrossRepository | not) | select(owner_comment_waits | not)]
+number=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 500 \
+  --json number,author,isCrossRepository,labels,comments,reviews,files \
+  --jq "$OWNER_COMMENT_WAITS"'[.[] | select(.author.login == env.OWNER) | select(.isCrossRepository | not)
+    | select([.labels[].name] | index("needs-review")) | select(owner_comment_waits | not)]
     | sort_by(.number) | .[] | [.number, (.files | map(.path) | join(" "))] | @tsv' |
   while IFS=$'\t' read -r candidate paths; do
     is_claimed "pr $candidate" && continue

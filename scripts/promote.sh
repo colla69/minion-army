@@ -39,7 +39,8 @@ dev_version=$(version_of origin/dev)
 if released "$main_version" && ! git -C "$root" rev-parse -q --verify "refs/tags/v$main_version" >/dev/null; then
   git -C "$root" tag -a "v$main_version" "origin/$release" -m "Release $main_version"
   git_locked -C "$root" push -q origin "v$main_version"
-  for issue in $(gh issue list --repo "$REPO" --state closed --label on-dev --limit 500 --json number --jq '.[].number'); do
+  for issue in $(gh issue list --repo "$REPO" --state closed --limit 500 --json number,labels \
+    --jq '.[] | select([.labels[].name] | index("on-dev")) | .number'); do
     gh issue edit "$issue" --repo "$REPO" --remove-label on-dev >/dev/null
   done
   echo "$REPO: tagged v$main_version. It is ready to deploy."
@@ -99,7 +100,8 @@ section() { # title, grep options and pattern...
 }
 body="$(section Features -E '^feat')$(section Fixes -E '^fix')$(section Other -vE '^(feat|fix)')"
 if has_hook release-notes; then body+="$(run_hook release-notes "$root" "$range")"$'\n\n'; fi
-body+=$(gh issue list --repo "$REPO" --state open --label on-dev --limit 500 --json number --jq '.[].number' |
+body+=$(gh issue list --repo "$REPO" --state open --limit 500 --json number,labels \
+  --jq '.[] | select([.labels[].name] | index("on-dev")) | .number' |
   sed 's/^/Closes #/')
 gh pr create --repo "$REPO" --base "$release" --head dev --title "release: $dev_version" --body "$body"
 echo "$REPO: review and merge the pull request into $release, then run this script again to tag it."

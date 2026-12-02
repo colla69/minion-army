@@ -15,9 +15,9 @@ if ! load_project "${MINION_REPO:?Set MINION_REPO to owner/name.}"; then
   exit 0
 fi
 
-prs=$(gh pr list --repo "$REPO" --state open --base dev --author "$OWNER" \
-  --json number,isCrossRepository,headRefName,mergeable,labels \
-  --jq '.[] | select(.isCrossRepository | not)
+prs=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 500 \
+  --json number,author,isCrossRepository,headRefName,mergeable,labels \
+  --jq '.[] | select(.author.login == env.OWNER) | select(.isCrossRepository | not)
         | [.number, .headRefName, .mergeable, ([.labels[].name] | join(","))] | @tsv')
 
 while IFS=$'\t' read -r number branch mergeable labels; do
