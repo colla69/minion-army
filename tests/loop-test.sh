@@ -293,6 +293,26 @@ check "the worker does not get a plugin at user scope twice" not_claude_ran "$ca
 check "a missing plugin does not stop the worker" claude_ran "/minion:work-issue 104"
 check "a shell command of the worker may run 20 minutes in the foreground" claude_ran "TIMEOUT=1200000/1200000"
 
+# An issue that comes back after needs-input keeps the work that the worker pushed before.
+new_case resume-branch
+git -C "$seed" switch -q -c issue-104
+commit_seed "made-up earlier work"
+git -C "$seed" push -q origin issue-104
+pushed=$(git -C "$seed" rev-parse issue-104)
+git -C "$seed" switch -q dev
+echo 'git rev-parse HEAD >"$FAKE/head.log"' >"$case_dir/claude-action.sh"
+work_rules 104 'issue-104\thttps://example.org/pull/116\n'
+run work-next-issue.sh
+check "an issue with a pushed branch issue-N starts from that branch" test "$(cat "$case_dir/head.log")" = "$pushed"
+check "the worker may merge dev into its branch" claude_ran "Bash(git merge origin/dev:*)"
+check "the worker may fetch dev" claude_ran "Bash(git fetch origin dev)"
+
+new_case fresh-branch
+echo 'git rev-parse HEAD >"$FAKE/head.log"' >"$case_dir/claude-action.sh"
+work_rules 104 'issue-104\thttps://example.org/pull/116\n'
+run work-next-issue.sh
+check "an issue without a pushed branch starts from dev" test "$(cat "$case_dir/head.log")" = "$sha"
+
 # The worker names its branch issue-104-annexes. The script still finds the pull request.
 new_case branch-suffix
 work_rules 104 'issue-10-old\thttps://example.org/pull/10\nissue-104-annexes\thttps://example.org/pull/116\n'

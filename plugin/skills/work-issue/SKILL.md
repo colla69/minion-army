@@ -34,7 +34,9 @@ pull request. The review agent and the owner decide what happens to it.
    owner already gave, and do not ask a question again. If it is still not clear, write one short
    question or a proposed split with `gh issue comment`, and stop. Start the comment with
    `**Worker:**`. Do not guess.
-3. Read `CLAUDE.md`, then the code that the issue touches.
+3. If your branch already has commits that are not on `dev`, you worked on this issue before. Run
+   `git fetch origin dev` and `git merge origin/dev`, and resolve any conflict. Then read
+   `CLAUDE.md`, and the code that the issue touches.
 4. Make the change, with tests. A change to behavior gets a test that fails if the change breaks.
 5. Run the checks that the project rules or `CLAUDE.md` name, and only the tests that cover your
    change. Run each check in the foreground and wait for it to end. Never start a check in

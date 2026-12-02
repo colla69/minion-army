@@ -43,7 +43,12 @@ while true; do
   worktree=$project/$branch
   # The owner hears about a skipped issue once, not in every round. A good setup resets this.
   told=$project/skip-notified-$issue
-  prepare_worktree "$worktree" origin/dev
+  # An issue that comes back after needs-input goes on from the branch that the worker pushed before.
+  start=origin/dev
+  if git_locked -C "$root" fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null; then
+    start=origin/$branch
+  fi
+  prepare_worktree "$worktree" "$start"
   if error=$(git_locked -C "$worktree" switch -q -C "$branch" 2>&1); then
     rm -f "$told"
     break
@@ -75,6 +80,7 @@ status=0
     --allowedTools "Read" "Edit" "Write" "Glob" "Grep" "Agent" "Skill" \
     "Bash(git status:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" \
     "Bash(git add:*)" "Bash(git rm:*)" "Bash(git mv:*)" "Bash(git commit:*)" \
+    "Bash(git fetch origin dev)" "Bash(git merge origin/dev:*)" \
     "Bash(git push:*)" \
     "Bash(gh issue view:*)" "Bash(gh issue comment:*)" "Bash(gh pr create:*)" "Bash(gh pr view:*)" \
     "${WORKER_TOOLS[@]}" \
