@@ -582,6 +582,32 @@ check "a correction posts no answer of the script" not_logged "**Fixer:** I push
 check "a shell command of the fixer may run 20 minutes in the foreground" claude_ran "TIMEOUT=1200000/1200000"
 check "the fix agent may read the log of a failed CI run" claude_ran "Bash(gh run view:*)"
 
+# Adds a worktree to the clone of the project that holds a branch, as a fixer leaves it behind.
+leave_worktree() { # folder, branch
+  [[ -d "$project/clone/.git" ]] || git clone -q -b dev "$origin" "$project/clone"
+  git -C "$project/clone" worktree add -q -b "$2" "$project/$1" origin/dev
+}
+
+# A worker left its worktree issue-N behind with the branch of the pull request checked out. The fix
+# agent removes it when it holds nothing uncommitted, and starts.
+new_case fix-leftover-worktree
+fix_rules changes-requested false
+leave_worktree issue-116 issue-116
+run fix-next-pr.sh
+check "a clean leftover worktree of the issue goes" test ! -e "$project/issue-116"
+check "the fix agent starts after a leftover worktree" claude_ran "/minion:fix-pr 116"
+
+new_case fix-leftover-worktree-dirty
+fix_rules changes-requested false
+leave_worktree issue-116 issue-116
+echo "not committed" >"$project/issue-116/draft.txt"
+telegram fix-next-pr.sh
+check "a leftover worktree with changes stays" test -f "$project/issue-116/draft.txt"
+check "a leftover worktree with changes stops the fix agent" not_claude_ran "/minion:fix-pr 116"
+check "a leftover worktree with changes asks the owner" logged "--add-label needs-input"
+check "a leftover worktree with changes notifies the owner" notified "needs you"
+check "a leftover worktree with changes posts an answer" logged "The worker stopped: a leftover worktree"
+
 new_case fix-owner-question
 fix_rules needs-owner true
 fix_answers
@@ -791,12 +817,6 @@ check "a merge by the owner reaches the clone" test "$(git -C "$project/clone" r
 check "a merge by the owner deploys dev once" test "$(wc -l <"$case_dir/deploy.log")" -eq 1
 run agent-loop.sh
 check "the next round does not deploy again" test "$(wc -l <"$case_dir/deploy.log")" -eq 1
-
-# Adds a worktree to the clone of the project that holds a branch, as a fixer leaves it behind.
-leave_worktree() { # folder, branch
-  [[ -d "$project/clone/.git" ]] || git clone -q -b dev "$origin" "$project/clone"
-  git -C "$project/clone" worktree add -q -b "$2" "$project/$1" origin/dev
-}
 
 # A fixer worktree stays after its run. Once its pull request is closed, the next round removes it,
 # unless it holds changes that are not committed.

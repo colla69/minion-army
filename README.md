@@ -39,6 +39,9 @@ flowchart TD
    The fix agent also takes each comment of the owner that has no answer yet, on any open pull
    request. It answers with a comment that starts with `**Fixer:**`, and a change goes back to the
    review.
+   A worker that stopped leaves its worktree `issue-N`, and that worktree holds the branch. The fix
+   agent removes it first. If it has changes that are not committed, the fix agent stops, labels
+   the pull request `needs-input` and tells the owner.
 5. **Merge.** On an approval of the exact commit that the review read, the script merges into `dev`.
    The issue gets the label `on-dev`, and the hook `deploy-dev` of the project updates the dev
    environment. A gate stops only this step: if the pull request changes a path that only the owner

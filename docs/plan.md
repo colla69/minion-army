@@ -293,6 +293,13 @@ nothing, or the same work twice. Now each list asks for up to 500 items without 
 `--jq` keeps only the items of the owner with the right labels. The guard that only the owner's
 issues and pull requests are taken stays the same; it only moved into the filter.
 
+### A leftover worktree no longer blocks the fix agent — done on 2026-12-02
+
+A worker that found no pull request kept its worktree `issue-N`, with the branch checked out. When
+the pull request appeared later, the fix agent failed every round, because git refuses a branch that
+another worktree holds. Now the fix script removes that worktree first. A worktree with changes that
+are not committed stays: the pull request gets `needs-input`, a comment and a message to the owner.
+
 ## 5. Open questions
 
 1. **Closing pull requests.** Today nothing closes a pull request without a merge. Not decided yet.

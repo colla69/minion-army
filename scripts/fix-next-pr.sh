@@ -38,6 +38,24 @@ labels=" $(gh pr view "$number" --repo "$REPO" --json labels --jq '[.labels[].na
 asked=$(OWNER=$OWNER gh pr view "$number" --repo "$REPO" --json comments,reviews --jq "$OWNER_COMMENT_WAITS owner_comment_waits")
 answers=$(count_answers)
 worktree=$project/fix-$number
+
+# A worker that found no pull request leaves its worktree behind, with the branch checked out, and git
+# then refuses the switch below. A clean worktree holds nothing that is not pushed, so it goes.
+holder=$(git -C "$root" worktree list --porcelain |
+  awk -v ref="refs/heads/$branch" '/^worktree /{path=substr($0, 10)} $0 == "branch " ref {print path}')
+if [[ -n "$holder" && "$holder" != "$worktree" ]]; then
+  if [[ -n "$(git -C "$holder" status --porcelain)" ]]; then
+    set_pr_label "$number" needs-input changes-requested
+    # The comment counts as an answer, so the next round does not stop here again.
+    gh pr comment "$number" --repo "$REPO" \
+      --body "The worker stopped: a leftover worktree holds \`$branch\` with changes that are not committed. Commit or remove them, then remove \`needs-input\` and add \`changes-requested\`." >/dev/null
+    echo "$REPO: pull request $number: the worktree $holder holds $branch with changes that are not committed." >&2
+    notify owner "$REPO pull request $number needs you: the worktree $holder holds its branch with changes that are not committed." "$(pr_link "$number")"
+    exit 0
+  fi
+  remove_worktree "$holder"
+fi
+
 git_locked -C "$root" fetch -q origin "$branch"
 prepare_worktree "$worktree" "origin/$branch"
 git_locked -C "$worktree" switch -q -C "$branch" "origin/$branch"
