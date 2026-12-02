@@ -79,13 +79,31 @@ status=0
     --disallowedTools "Bash(*--no-verify*)" "Bash(git push*--force*)" "Bash(git push*-f*)" "Bash(git push*+*)"
 ) || status=$?
 
+# Removes only the labels that the pull request has.
+present() { local label; for label in "$@"; do [[ "$labels" != *" $label "* ]] || echo "$label"; done; }
+
+# The branch can move during the run, for example by a push of the owner. The push of the fixer then
+# fails, and its commits stay in the worktree. The script merges the branch and pushes them.
+git_locked -C "$worktree" fetch -q origin "$branch"
+if [[ -n "$(git -C "$worktree" rev-list "origin/$branch..HEAD")" ]]; then
+  if ! git -C "$worktree" merge -q --no-edit "origin/$branch" >/dev/null 2>&1 ||
+    ! git_locked -C "$worktree" push -q origin "HEAD:$branch"; then
+    git -C "$worktree" merge --abort 2>/dev/null || true
+    mapfile -t old < <(present changes-requested)
+    set_pr_label "$number" needs-input "${old[@]}"
+    gh pr comment "$number" --repo "$REPO" \
+      --body "The worker could not push its commits: \`$branch\` changed during the run, and the merge of it has a conflict. The commits stay in the worktree $worktree. Merge and push them, then remove \`needs-input\` and add \`needs-review\`." >/dev/null
+    echo "$REPO: pull request $number: $branch changed during the run, and the merge has a conflict. The worktree stays at $worktree." >&2
+    notify owner "$REPO pull request $number needs you: its branch changed during the fix, and the commits of the fix agent have a merge conflict with it." "$(pr_link "$number")"
+    exit 1
+  fi
+  echo "$REPO: pull request $number: $branch changed during the run. The script merged it and pushed the commits of the fixer."
+fi
+
 now=$(gh pr view "$number" --repo "$REPO" --json headRefOid --jq .headRefOid)
 now_body=$(gh pr view "$number" --repo "$REPO" --json body --jq .body)
 answered=false
 if (($(count_answers) > answers)); then answered=true; fi
-# Removes only the labels that the pull request has.
-present() { local label; for label in "$@"; do [[ "$labels" != *" $label "* ]] || echo "$label"; done; }
-
 # A change to the pull request's own diff or to its body counts as a correction. The fixer may merge dev,
 # so a new head commit alone does not: a merge of dev changes nothing of the pull request's own.
 own_diff() { git -C "$worktree" diff "origin/dev...$1"; }
