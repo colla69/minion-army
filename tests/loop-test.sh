@@ -391,10 +391,11 @@ review_rules() { # head commit, [changed file]
   cat >"$case_dir/rules.sh" <<EOF
 respond() {
   case "\$*" in
-    "pr list"*) echo 116 ;;
+    "pr list"*) printf '116\t${2:-src/example.sh}\n' ;;
+    "pr view 100 --repo $REPO --json state,files"*) echo "\${HELD_FILES:-}" ;;
     "pr view 116 --repo $REPO --json headRefOid,baseRefName"*) echo "dev $1" ;;
     "pr view 116 --repo $REPO --json headRefOid"*) echo $1 ;;
-    "pr view 116 --repo $REPO --json mergeable"*) echo MERGEABLE ;;
+    "pr view 116 --repo $REPO --json mergeable"*) echo "\${MERGEABLE:-MERGEABLE}" ;;
     "pr view 116 --repo $REPO --json reviews,comments"*) echo 0 ;;
     "pr view 116 --repo $REPO --json labels"*) echo "\${LABELS:-needs-review}" ;;
     "pr checks"*) echo pass ;;
@@ -471,6 +472,53 @@ run review-next-pr.sh
 check "a failed pre-review hook still gets a review" claude_ran "/minion:review-pr"
 check "an approval after a failed pre-review hook is not merged" not_logged "pr merge"
 check "an approval after a failed pre-review hook gets needs-owner" logged "--add-label needs-owner"
+
+# A pull request with a merge conflict holds back the newer pull requests that change the same files,
+# so dev does not move under it again while the fix agent merges dev. The hold ends after 3 hours.
+new_case conflict-marks
+review_rules "$sha"
+MERGEABLE=CONFLICTING run review-next-pr.sh
+check "a merge conflict sends the pull request back" logged "--add-label changes-requested"
+check "a merge conflict starts a hold" test -e "$project/conflict-116"
+MERGEABLE=CONFLICTING run review-next-pr.sh
+check "the hold of a pull request does not hold the pull request itself" logged "--add-label changes-requested"
+
+new_case conflict-ends
+review_rules "$sha"
+touch "$project/conflict-116"
+approve
+run review-next-pr.sh
+check "a pull request without a conflict ends its hold" test ! -e "$project/conflict-116"
+
+new_case conflict-holds
+review_rules "$sha"
+touch "$project/conflict-100"
+approve
+HELD_FILES=src/example.sh run review-next-pr.sh
+check "a newer pull request that changes the same files waits" claude_never_ran
+
+new_case conflict-other-files
+review_rules "$sha"
+touch "$project/conflict-100"
+approve
+HELD_FILES=src/other.sh run review-next-pr.sh
+check "a newer pull request that changes other files gets a review" claude_ran "/minion:review-pr 116"
+
+new_case conflict-expires
+review_rules "$sha"
+touch -d "4 hours ago" "$project/conflict-100"
+approve
+HELD_FILES=src/example.sh run review-next-pr.sh
+check "a hold older than 3 hours ends" claude_ran "/minion:review-pr 116"
+check "an ended hold is removed" test ! -e "$project/conflict-100"
+
+new_case conflict-closed
+review_rules "$sha"
+touch "$project/conflict-100"
+approve
+run review-next-pr.sh
+check "a pull request that is no longer open holds nothing" claude_ran "/minion:review-pr 116"
+check "the hold of a closed pull request is removed" test ! -e "$project/conflict-100"
 
 # With a Telegram bot, the owner gets a message each time the loop stops and waits for them.
 notified() { grep -qF -- "$1" "$case_dir/curl.log" 2>/dev/null; }

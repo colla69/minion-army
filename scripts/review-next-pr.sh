@@ -14,15 +14,56 @@ if ! load_project "${MINION_REPO:?Set MINION_REPO to owner/name.}"; then
   exit 0
 fi
 
+# A pull request with a merge conflict holds back each newer pull request that changes one of its files.
+# Without the hold, newer pull requests merge while the fix agent merges dev, and the conflict comes back.
+# The hold ends when the pull request has no conflict, is closed, or after CONFLICT_HOLD_HOURS, so one
+# stuck pull request cannot stop the queue. A file conflict-N in the project folder marks the hold.
+CONFLICT_HOLD_HOURS=3
+
+# Prints the held paths as "number<TAB>path" lines, and removes the holds that ended.
+paths_on_hold() {
+  local marker held
+  for marker in "$project"/conflict-*; do
+    [[ -e "$marker" ]] || continue
+    held=${marker##*-}
+    if [[ -n "$(find "$marker" -mmin +$((CONFLICT_HOLD_HOURS * 60)))" ]]; then
+      rm -f "$marker"
+      continue
+    fi
+    local paths
+    paths=$(gh pr view "$held" --repo "$REPO" --json state,files \
+      --jq 'select(.state == "OPEN") | .files[].path' 2>/dev/null || true)
+    if [[ -z "$paths" ]]; then
+      rm -f "$marker"
+      continue
+    fi
+    sed "s/^/$held\t/" <<<"$paths"
+  done
+}
+
+on_hold() { # pull request, its paths separated by spaces
+  local held path
+  while IFS=$'\t' read -r held path; do
+    [[ -n "$held" ]] && ((held < $1)) && [[ " $2 " == *" $path "* ]] && return 0
+  done <<<"$held_paths"
+  return 1
+}
+
 # needs-owner stops only the merge: the owner gets a review to read. The scripts add needs-owner and
 # never remove it, so only the owner does. needs-input marks a real stop: the loop waits for the owner.
 # A comment of the owner goes to the fix agent first, so a merge cannot pass over it.
 lock_choice
+held_paths=$(paths_on_hold)
 number=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --label needs-review --author "$OWNER" \
-  --json number,isCrossRepository,comments,reviews \
+  --json number,isCrossRepository,comments,reviews,files \
   --jq "$OWNER_COMMENT_WAITS"'[.[] | select(.isCrossRepository | not) | select(owner_comment_waits | not)]
-    | sort_by(.number) | .[].number' |
-  while read -r candidate; do is_claimed "pr $candidate" || { echo "$candidate"; break; }; done || true)
+    | sort_by(.number) | .[] | [.number, (.files | map(.path) | join(" "))] | @tsv' |
+  while IFS=$'\t' read -r candidate paths; do
+    is_claimed "pr $candidate" && continue
+    on_hold "$candidate" "$paths" && continue
+    echo "$candidate"
+    break
+  done || true)
 if [[ -z "$number" ]]; then
   echo "$REPO: no pull request waits for a review."
   exit 0
@@ -56,8 +97,10 @@ if [[ "$checks" != "pass" ]]; then
 fi
 
 if [[ "$(gh pr view "$number" --repo "$REPO" --json mergeable --jq .mergeable)" == "CONFLICTING" ]]; then
+  [[ -e "$project/conflict-$number" ]] || touch "$project/conflict-$number"
   send_back "This pull request has a merge conflict with dev. Merge dev into the branch."
 fi
+rm -f "$project/conflict-$number"
 
 # The comment "Keep going" from the owner starts a new count of rounds.
 rounds=$(OWNER=$OWNER gh pr view "$number" --repo "$REPO" --json reviews,comments --jq '
