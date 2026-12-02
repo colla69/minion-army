@@ -26,10 +26,15 @@ flowchart TD
    issue that blocks it (a "blocked by" link on GitHub) is closed or has the label `on-dev`.
 2. **Work.** The worker gets the oldest waiting issue, in its own worktree. It writes the change and
    its tests, and opens a pull request into `dev`. If the issue is not clear, the worker asks one
-   question on the issue and stops, and the issue gets the label `needs-input`.
+   question on the issue and stops, and the issue gets the label `needs-input`. When the owner
+   releases the issue again, the worker goes on from the branch `issue-N` that it pushed before, and
+   first merges `dev` into it.
 3. **Review.** The script merges `dev` into each pull request branch that is behind. When CI passes,
    a review agent starts in a new session, from `dev`. It did not write the code, and a pull request
-   cannot change its own reviewer.
+   cannot change its own reviewer. A pull request with a merge conflict goes to the fix agent, and
+   while it waits there, the review holds back each newer pull request that changes one of its files.
+   Otherwise those merge first, and the conflict comes back. The hold ends when the conflict is gone,
+   when the pull request is closed, or after 3 hours.
 4. **Fix.** On requested changes, the fix agent corrects the pull request. Then the review runs again.
    The fix agent also takes each comment of the owner that has no answer yet, on any open pull
    request. It answers with a comment that starts with `**Fixer:**`, and a change goes back to the

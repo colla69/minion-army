@@ -269,6 +269,22 @@ does. It stops only the merge: the branch update, the review and the fix agent r
 stop of the loop (the round limit, a review that asks a person or has no clear verdict, a fix agent
 that did nothing) sets `needs-input` on the pull request instead, so the loop does not retry.
 
+### An issue goes on from its own branch — done on 2026-12-02
+
+A worker that stopped with `needs-input` after a push used to start again from `dev`, without its
+work. Now the script starts the worktree from `origin/issue-N` when that branch exists. The worker
+may fetch and merge `origin/dev`, as the fix agent may, and merges it first.
+
+### A merge conflict holds back the pull requests that overlap — done on 2026-12-02
+
+A pull request sent back for a merge conflict left the review queue while the fix agent merged `dev`
+and CI ran. Newer pull requests that changed the same files merged in that time, so the conflict
+came back. One pull request took five fixer runs for conflicts alone. Now the review skips each newer
+pull request that changes a file of an older pull request in conflict. A file `conflict-N` in the
+project folder of the cache marks the hold. The hold ends when the review finds no conflict, when the
+pull request is closed, or after 3 hours, so one stuck pull request cannot stop the queue. A cap on
+the rounds was not chosen: it stops the work until the owner can answer.
+
 ## 5. Open questions
 
 1. **Closing pull requests.** Today nothing closes a pull request without a merge. Not decided yet.
