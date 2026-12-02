@@ -300,6 +300,15 @@ the pull request appeared later, the fix agent failed every round, because git r
 another worktree holds. Now the fix script removes that worktree first. A worktree with changes that
 are not committed stays: the pull request gets `needs-input`, a comment and a message to the owner.
 
+### A pull request that waits for CI no longer blocks the review queue — done on 2026-12-02
+
+The review took the oldest pull request first and only then checked CI. When CI was pending or never
+started, the slot stopped, so the pull requests behind it waited too. During an outage of GitHub
+Actions, two pull requests without CI held back four others, two of them green. Now the review checks
+CI while it chooses, and skips a pull request whose CI is pending. A pull request with no checks 30
+minutes after its newest commit goes to the owner with `needs-input`, because that CI will not start
+on its own.
+
 ## 5. Open questions
 
 1. **Closing pull requests.** Today nothing closes a pull request without a merge. Not decided yet.

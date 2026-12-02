@@ -35,6 +35,9 @@ flowchart TD
    while it waits there, the review holds back each newer pull request that changes one of its files.
    Otherwise those merge first, and the conflict comes back. The hold ends when the conflict is gone,
    when the pull request is closed, or after 3 hours.
+   A pull request whose CI is still running waits, and the review takes the next one. If CI has not
+   started 30 minutes after the newest commit, the pull request gets `needs-input`, a comment that
+   says how to start CI, and a message to the owner.
 4. **Fix.** On requested changes, the fix agent corrects the pull request. Then the review runs again.
    The fix agent also takes each comment of the owner that has no answer yet, on any open pull
    request. It answers with a comment that starts with `**Fixer:**`, and a change goes back to the

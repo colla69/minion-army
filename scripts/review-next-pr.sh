@@ -52,6 +52,39 @@ on_hold() { # pull request, its paths separated by spaces
   return 1
 }
 
+# A pull request whose CI waits or never started keeps no place at the head of the queue: the review
+# takes the next one. CI that has not started CI_MISSING_MINUTES after the newest commit never will,
+# for example after an outage of GitHub Actions, so the owner hears about it.
+CI_MISSING_MINUTES=30
+
+ci_buckets() { # pull request; prints the states of the required checks, such as "pass" or "fail pending"
+  gh pr checks "$1" --repo "$REPO" --required --json bucket --jq '[.[].bucket] | unique | join(" ")' 2>/dev/null || true
+}
+
+ci_waits() { # pull request
+  local buckets committed
+  buckets=$(ci_buckets "$1")
+  if [[ "$buckets" == *pending* ]]; then
+    echo "$REPO: pull request $1 waits for CI." >&2
+    return 0
+  fi
+  [[ -z "$buckets" ]] || return 1
+  committed=$(gh pr view "$1" --repo "$REPO" --json commits --jq '.commits[-1].committedDate' || true)
+  if [[ -z "$committed" ]] || (($(date +%s) - $(date -d "$committed" +%s) < CI_MISSING_MINUTES * 60)); then
+    echo "$REPO: pull request $1 has no checks yet." >&2
+    return 0
+  fi
+  hand_ci_to_owner "$1" >&2
+  return 0
+}
+
+hand_ci_to_owner() { # pull request
+  set_pr_label "$1" needs-input needs-review
+  gh pr comment "$1" --repo "$REPO" --body "Automatic review stopped: CI never ran on the newest commit. Start it with a new push, or close and reopen the pull request. Then remove \`needs-input\` and add \`needs-review\`." >/dev/null
+  echo "$REPO: pull request $1: CI never ran, for the owner."
+  notify owner "$REPO pull request $1 needs you: CI never ran on its newest commit." "$(pr_link "$1")"
+}
+
 # needs-owner stops only the merge: the owner gets a review to read. The scripts add needs-owner and
 # never remove it, so only the owner does. needs-input marks a real stop: the loop waits for the owner.
 # A comment of the owner goes to the fix agent first, so a merge cannot pass over it.
@@ -65,6 +98,7 @@ number=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 
   while IFS=$'\t' read -r candidate paths; do
     is_claimed "pr $candidate" && continue
     on_hold "$candidate" "$paths" && continue
+    ci_waits "$candidate" && continue
     echo "$candidate"
     break
   done || true)
@@ -91,7 +125,7 @@ send_back() { # message
   exit 0
 }
 
-checks=$(gh pr checks "$number" --repo "$REPO" --required --json bucket --jq '[.[].bucket] | unique | join(" ")' || true)
+checks=$(ci_buckets "$number")
 if [[ -z "$checks" || "$checks" == *pending* ]]; then
   echo "$REPO: pull request $number: CI is still running."
   exit 0

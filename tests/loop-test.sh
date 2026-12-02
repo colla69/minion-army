@@ -213,8 +213,8 @@ echo "$REPO pr 116" >"$(state)/claims/review-9"
 hold_slot review-9
 run review-next-pr.sh
 stop_holders
-check "a review takes the pull request that no other slot has" logged "pr view 117"
-check "a review leaves the pull request of another slot" not_logged "pr view 116"
+check "a review takes the pull request that no other slot has" logged "pr checks 117"
+check "a review leaves the pull request of another slot" not_logged "pr checks 116"
 check "a review removes its claim at the end" test "$(ls "$(state)/claims")" = review-9
 
 # An issue that another slot works on is not taken.
@@ -392,7 +392,9 @@ review_rules() { # head commit, [changed file]
   cat >"$case_dir/rules.sh" <<EOF
 respond() {
   case "\$*" in
-    "pr list"*) printf '116\t${2:-src/example.sh}\n' ;;
+    "pr list"*) printf "\${FIRST:+\$FIRST\tsrc/first.sh\n}116\t${2:-src/example.sh}\n" ;;
+    "pr checks \$FIRST "*) echo "\${FIRST_CHECKS:-}" ;;
+    "pr view \$FIRST --repo $REPO --json commits"*) date -u -d "\${FIRST_AGE:-0} minutes ago" +%Y-%m-%dT%H:%M:%SZ ;;
     "pr view 100 --repo $REPO --json state,files"*) echo "\${HELD_FILES:-}" ;;
     "pr view 116 --repo $REPO --json headRefOid,baseRefName"*) echo "dev $1" ;;
     "pr view 116 --repo $REPO --json headRefOid"*) echo $1 ;;
@@ -490,6 +492,32 @@ touch "$project/conflict-116"
 approve
 run review-next-pr.sh
 check "a pull request without a conflict ends its hold" test ! -e "$project/conflict-116"
+
+# A pull request that waits for CI keeps no place at the head of the queue: the review takes the next.
+new_case ci-pending-first
+review_rules "$sha"
+approve
+FIRST=115 FIRST_CHECKS=pending run review-next-pr.sh
+check "a pull request that waits for CI lets the next one through" claude_ran "/minion:review-pr 116"
+check "a pull request that waits for CI gets no review" not_claude_ran "/minion:review-pr 115"
+
+# CI that never started: within the limit the pull request waits, past it the owner hears about it.
+new_case ci-missing-recent
+review_rules "$sha"
+approve
+FIRST=115 FIRST_AGE=5 run review-next-pr.sh
+check "a pull request without checks waits a while" not_logged "pr edit 115"
+check "the next pull request gets its review meanwhile" claude_ran "/minion:review-pr 116"
+
+new_case ci-missing-old
+review_rules "$sha"
+approve
+FIRST=115 FIRST_AGE=45 TELEGRAM_BOT_TOKEN=made-up-token TELEGRAM_CHAT_ID=42 run review-next-pr.sh
+check "a pull request without checks past the limit goes to the owner" logged "pr edit 115 --repo $REPO --add-label needs-input"
+check "a pull request without checks past the limit leaves the review queue" logged "pr edit 115 --repo $REPO --remove-label needs-review"
+check "a pull request without checks past the limit gets a comment" logged "CI never ran"
+check "a pull request without checks past the limit notifies the owner" grep -qF "115 needs you: CI never ran" "$case_dir/curl.log"
+check "the next pull request still gets its review" claude_ran "/minion:review-pr 116"
 
 new_case conflict-holds
 review_rules "$sha"
