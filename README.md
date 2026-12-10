@@ -10,14 +10,14 @@ result and releases it. The agents write, review and correct the code.
 flowchart TD
     owner(["Owner writes an issue<br/>label: agent-ready"]) --> worker
     worker["Worker agent<br/>writes the change and its tests"] --> pr["Pull request into dev<br/>label: needs-review"]
-    worker -->|"the issue is not clear"| question(["Worker asks on the issue<br/>label: needs-input"])
+    worker -->|"it cannot go on"| question(["Worker asks on the issue<br/>label: needs-input"])
     question -->|"the owner answers"| owner
     pr --> update["The script merges dev<br/>into the branch"]
     update --> review{"Review agent<br/>new session, from dev"}
     review -->|"approves the exact commit"| dev["The script merges into dev<br/>issue label: on-dev"]
     review -->|"requests changes"| fix["Fix agent<br/>corrects the pull request"]
     fix --> pr
-    review -->|"a person must decide"| person(["Label: needs-input<br/>the owner decides"])
+    review -->|"a change that is hard to undo"| person(["Label: needs-input<br/>the owner decides"])
     dev --> devbox["Hook deploy-dev<br/>the dev environment"]
     devbox --> tryit(["Owner tries dev and releases it"])
 ```
@@ -25,8 +25,10 @@ flowchart TD
 1. **Issue.** The owner opens an issue and adds the label `agent-ready`. An issue waits until each
    issue that blocks it (a "blocked by" link on GitHub) is closed or has the label `on-dev`.
 2. **Work.** The worker gets the oldest waiting issue, in its own worktree. It writes the change and
-   its tests, and opens a pull request into `dev`. If the issue is not clear, the worker asks one
-   question on the issue and stops, and the issue gets the label `needs-input`. When the owner
+   its tests, and opens a pull request into `dev`. The worker decides open points itself and lists
+   them under "Decisions" in the pull request, because the owner decides by testing the result. Only
+   if it cannot go on, the worker asks one question on the issue and stops, and the issue gets the
+   label `needs-input`. When the owner
    releases the issue again, the worker goes on from the branch `issue-N` that it pushed before, and
    first merges `dev` into it.
 3. **Review.** The script merges `dev` into each pull request branch that is behind. When CI passes,

@@ -30,10 +30,13 @@ pull request. The review agent and the owner decide what happens to it.
 ## Steps
 
 1. Read the issue with `gh issue view <number> --json title,body,author,comments`.
-2. Decide if the issue is clear and small enough for one pull request. Use the answers that the
-   owner already gave, and do not ask a question again. If it is still not clear, write one short
-   question or a proposed split with `gh issue comment`, and stop. Start the comment with
-   `**Worker:**`. Do not guess.
+2. Decide each open point yourself. The owner decides by testing the result, not by answering
+   questions first, so a pull request to try is worth more than a question. Pick the option that
+   fits the issue, the owner's answers and the code best, and note it for the pull request. An issue
+   that is too big gets the part that makes sense first, and the pull request names the rest. Ask
+   only if you cannot go on at all: the issue contradicts itself, or a source or account it needs is
+   out of reach. Then write one short question with `gh issue comment`, start it with
+   `**Worker:**`, and stop.
 3. If your branch already has commits that are not on `dev`, you worked on this issue before. Run
    `git fetch origin dev` and `git merge origin/dev`, and resolve any conflict. Then read
    `CLAUDE.md`, and the code that the issue touches.
@@ -47,6 +50,8 @@ pull request. The review agent and the owner decide what happens to it.
 7. Commit with Conventional Commits, and push with `git push -u origin HEAD`.
 8. Open the pull request with `gh pr create --base dev`. The body has these parts, in simple English:
    - What changed, and `Closes #<number>`
+   - Decisions: each open point that you decided in step 2, what you chose and why, so the owner
+     knows what to test
    - How you checked it, with the checks that you ran and their results
    - What you did not do or did not check
 

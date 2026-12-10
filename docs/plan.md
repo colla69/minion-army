@@ -10,7 +10,7 @@ requests. minion-army is that loop as its own project, so that many repositories
 For each repository of one GitHub account that opts in, the loop must:
 
 - read the issues that the owner released for the agents
-- discuss an issue with the owner when it is not clear
+- decide open points of an issue itself, and ask the owner only when it cannot go on
 - develop the change and open a pull request
 - review the pull request with a separate agent, correct it, and merge it into the base branch
 - deploy the base branch to a dev environment after each merge
@@ -324,6 +324,16 @@ worktree. The run then ended with `needs-input`, as if the agent had done nothin
 fetches the branch after the run. If the worktree holds commits that the branch lacks, the script
 merges the branch and pushes. Only a merge conflict gives `needs-input`, with a comment that names
 the conflict.
+
+### The agents decide, and the owner tests — done on 2026-12-10
+
+A graph of the journal showed that about half of the pull requests stopped for the owner at least
+once: the worker asked before it wrote code, or the review gave `OWNER` for a product or taste point.
+The owner answers those questions by logic, and decides taste by testing `dev`. So the worker now
+decides open points itself, lists them under "Decisions" in the pull request, and asks only when it
+cannot go on. The review gives `OWNER` only for a change that is hard to undo, such as data that
+leaves the machine or stored data that changes, and writes taste points as notes. The release branch
+stays the owner's gate.
 
 ## 5. Open questions
 

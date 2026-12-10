@@ -59,8 +59,13 @@ The last line of your answer is exactly one of these, with no other text on that
 
 - `VERDICT: APPROVE <commit>`: no finding must be fixed. Use the full commit from the arguments.
 - `VERDICT: CHANGES`: the worker can fix the findings.
-- `VERDICT: OWNER`: a person must decide. Use this for a product question, for a change that could
-  send data off the machine, or if you doubt your own verdict on a security question.
+- `VERDICT: OWNER`: a person must decide before the merge. Use this only for a change that is hard to
+  undo: one that could send data off the machine, delete or rewrite stored data, or if you doubt your own verdict on a security question.
+
+The owner decides product and taste by testing `dev`, and a change on `dev` is easy to undo. So a
+product question, a taste point or "the owner may not like this" is never a reason for `OWNER`. Judge
+the change by the issue and the worker's decisions, write your doubts as notes in the review, and give
+`APPROVE` if no finding must be fixed.
 
 Never give `OWNER` only because the owner merges or reviews this pull request in person, because it
 has the label `needs-owner`, or because it changes a path that only the owner merges. The script
