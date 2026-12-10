@@ -258,6 +258,9 @@ hold_slot work-9
 run work-next-issue.sh
 stop_holders
 check "a worker takes the issue that no other slot has" claude_ran "/minion:work-issue 120"
+check "a worker may wait for CI" claude_ran "Bash(gh pr checks:*)"
+check "a worker may read the log of a failed CI run" claude_ran "Bash(gh run view:*)"
+check "a worker may update the body of its pull request" claude_ran "Bash(gh pr edit:*)"
 
 # A slot that stopped during its work leaves a claim. The next round removes it and its label.
 new_case stale-claim

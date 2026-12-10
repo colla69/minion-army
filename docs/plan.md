@@ -346,6 +346,15 @@ The agents load the project plugins through `--plugin-dir`. The warning "enabled
 settings but isn't installed" in the journal comes from the worktree path, which has no project
 install of its own. A test run in a worktree listed all six plugins.
 
+### The worker waits for CI — done on 2026-12-11
+
+A red CI run cost a full round: the review skipped the pull request, then the fix agent read the
+log and pushed, then the review ran again. Now the worker pushes each commit right away and opens
+the pull request after the first push, so CI starts early. The script adds `needs-review` only when
+the worker ends, so the review does not take the pull request too soon. Before it ends, the worker
+waits with `gh pr checks --watch` and fixes a red run itself, at most twice. The fix agent waits
+for CI the same way after it pushes.
+
 ## 5. Open questions
 
 1. **Closing pull requests.** Today nothing closes a pull request without a merge. Not decided yet.

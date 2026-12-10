@@ -83,6 +83,7 @@ status=0
     "Bash(git fetch origin dev)" "Bash(git merge origin/dev:*)" \
     "Bash(git push:*)" \
     "Bash(gh issue view:*)" "Bash(gh issue comment:*)" "Bash(gh pr create:*)" "Bash(gh pr view:*)" \
+    "Bash(gh pr edit:*)" "Bash(gh pr checks:*)" "Bash(gh run view:*)" \
     "${WORKER_TOOLS[@]}" \
     --disallowedTools "Bash(*--no-verify*)" "Bash(git push*--force*)" "Bash(git push*-f*)" "Bash(git push*+*)"
 ) || status=$?

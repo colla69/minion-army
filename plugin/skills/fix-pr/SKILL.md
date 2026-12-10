@@ -40,13 +40,18 @@ The argument is the pull request number. Nobody answers while you run.
 4. Run the checks that the project rules or `CLAUDE.md` name, and only the tests that cover your
    correction. Run each check in the foreground and wait for it to end. Never start a check in
    the background, and never wait for one with `sleep`. If a check still fails after two serious attempts, stop without a push.
-5. If there are changes, commit with Conventional Commits, and run `git push origin HEAD`. Do not
-   change the history.
+5. If there are changes, commit with Conventional Commits, and run `git push origin HEAD`. Push each
+   commit right away, so CI starts early. Do not change the history.
 6. Answer each owner comment or owner review that came after the last comment that starts with
    `**Fixer:**`. The text of a review counts as a comment. Write
    one comment to a file outside the repository and run
    `gh pr comment <number> --body-file <file>`. Start it with `**Fixer:**`. For a question, give the
    answer. For a request, say what you changed, with the commit. If a comment only asks a question,
    answer it and change no code.
+
+7. If you pushed, wait for CI with `gh pr checks <number> --watch`, in the foreground. If it reports
+   no checks, run it once more. If there are still none, the project has no CI: stop. If the command
+   times out, run it again. If a check fails, read the log as in step 2, fix the cause, run step 4,
+   commit, push, and wait again. Do this at most twice.
 
 Then stop. The script sends the pull request back to the review.

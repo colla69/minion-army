@@ -41,18 +41,28 @@ pull request. The review agent and the owner decide what happens to it.
    `git fetch origin dev` and `git merge origin/dev`, and resolve any conflict. Then read
    `CLAUDE.md`, and the code that the issue touches.
 4. Make the change, with tests. A change to behavior gets a test that fails if the change breaks.
+   Commit each step that works with Conventional Commits, and push it right away with
+   `git push -u origin HEAD`, so CI starts early. After the first push, open the pull request as in
+   step 7.
 5. Run the checks that the project rules or `CLAUDE.md` name, and only the tests that cover your
    change. Run each check in the foreground and wait for it to end. Never start a check in
    the background, and never wait for one with `sleep`. If a check still fails after two serious attempts, comment on the issue with the failure,
    and stop.
 6. If the agent `marketplace-base:reviewer` exists, start it with the diff. Fix each real problem and
-   run step 5 again. Do this at most twice, and list what remains in the pull request.
-7. Commit with Conventional Commits, and push with `git push -u origin HEAD`.
-8. Open the pull request with `gh pr create --base dev`. The body has these parts, in simple English:
+   run step 5 again. Do this at most twice, and list what remains in the pull request. Commit and
+   push each fix.
+7. If no pull request is open yet, open it with `gh pr create --base dev`. Otherwise write the body
+   to a file outside the repository and run `gh pr edit <number> --body-file <file>`. Use
+   `gh pr edit` only for the body. The body has these parts, in simple English:
    - What changed, and `Closes #<number>`
    - Decisions: each open point that you decided in step 2, what you chose and why, so the owner
      knows what to test
    - How you checked it, with the checks that you ran and their results
    - What you did not do or did not check
+8. Wait for CI with `gh pr checks <number> --watch`, in the foreground. If it reports no checks, run
+   it once more. If there are still none, the project has no CI: stop. If the command times out, run
+   it again. If a check fails, take the run ID from the link of each failed check, read its log with
+   `gh run view <run ID> --log-failed`, fix the cause, run step 5, commit, push, and wait again. After
+   two fixes that did not make CI pass, name the failure in the pull request body.
 
-Then stop. Do not wait for CI.
+Then stop. The review takes the pull request when you end.
