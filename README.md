@@ -50,6 +50,8 @@ flowchart TD
    If the branch moved during the run and the push of the fix agent failed, the script merges the
    branch and pushes the commits. On a merge conflict, the pull request gets `needs-input`, the
    commits stay in the worktree `fix-N`, and the owner gets a message.
+   If the fix agent makes no change for the findings, the pull request goes back to the review. The
+   round limit stops a loop between the two.
 5. **Merge.** On an approval of the exact commit that the review read, the script merges into `dev`.
    The issue gets the label `on-dev`, and the hook `deploy-dev` of the project updates the dev
    environment. A gate stops only this step: if the pull request changes a path that only the owner
@@ -80,7 +82,7 @@ unanswered comment is not merged.
 
 When the loop itself stops and waits, the pull request gets `needs-input`: after 10 rounds without
 an approval, a review that asks a person to decide or ends without a clear verdict, or a fix agent
-that did nothing. The comment says how to go on. A comment of the owner still gets an answer, and a
+that did nothing for a comment of the owner. The comment says how to go on. A comment of the owner still gets an answer, and a
 change from the fix agent removes `needs-input` and sends the pull request back to the review.
 
 ## Labels

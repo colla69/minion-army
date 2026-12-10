@@ -335,6 +335,17 @@ cannot go on. The review gives `OWNER` only for a change that is hard to undo, s
 leaves the machine or stored data that changes, and writes taste points as notes. The release branch
 stays the owner's gate.
 
+### A fixer with nothing to fix sends the pull request back — done on 2026-12-10
+
+Eleven fix runs ended without a correction. Five of them had causes that are fixed above. In two,
+the fix agent found nothing to fix, and the pull request still waited for the owner. Now such a pull
+request goes back to the review, and `MAX_REVIEW_ROUNDS` stops a loop. Three runs lacked a tool, so
+the fix agent may now run `git merge --abort` and `git update-index --chmod`.
+
+The agents load the project plugins through `--plugin-dir`. The warning "enabled in project
+settings but isn't installed" in the journal comes from the worktree path, which has no project
+install of its own. A test run in a worktree listed all six plugins.
+
 ## 5. Open questions
 
 1. **Closing pull requests.** Today nothing closes a pull request without a merge. Not decided yet.

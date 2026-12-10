@@ -72,7 +72,8 @@ status=0
     --allowedTools "Read" "Edit" "Write" "Glob" "Grep" "Skill" \
     "Bash(git status:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" \
     "Bash(git add:*)" "Bash(git rm:*)" "Bash(git mv:*)" "Bash(git commit:*)" \
-    "Bash(git fetch origin dev)" "Bash(git merge origin/dev:*)" \
+    "Bash(git fetch origin dev)" "Bash(git merge origin/dev:*)" "Bash(git merge --abort)" \
+    "Bash(git update-index --chmod:*)" \
     "Bash(git push:*)" \
     "Bash(gh pr view:*)" "Bash(gh pr edit:*)" "Bash(gh pr comment $number:*)" "Bash(gh pr diff:*)" "Bash(gh pr checks:*)" "Bash(gh run view:*)" "Bash(gh issue view:*)" \
     "${WORKER_TOOLS[@]}" \
@@ -121,6 +122,15 @@ elif [[ "$asked" == true && "$answered" == true && "$labels" != *" changes-reque
   remove_worktree "$worktree"
   echo "$REPO: pull request $number: answered the comment of the owner."
   notify owner "$REPO pull request $number: the fix agent answered your comment." "$(pr_link "$number")"
+elif [[ "$asked" == false && "$labels" == *" changes-requested "* ]]; then
+  # The fixer found no finding that it must fix. The review judges that again, and MAX_REVIEW_ROUNDS
+  # stops a loop between the two.
+  gh pr comment "$number" --repo "$REPO" \
+    --body "**Fixer:** I made no change for the findings, so the pull request goes back to the review." >/dev/null
+  mapfile -t old < <(present changes-requested needs-input)
+  set_pr_label "$number" needs-review "${old[@]}"
+  remove_worktree "$worktree"
+  echo "$REPO: pull request $number: no change for the findings, back in the review queue."
 else
   mapfile -t old < <(present changes-requested)
   set_pr_label "$number" needs-input "${old[@]}"

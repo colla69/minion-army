@@ -629,6 +629,8 @@ check "a correction removes changes-requested" logged "--remove-label changes-re
 check "a correction posts no answer of the script" not_logged "**Fixer:** I pushed"
 check "a shell command of the fixer may run 20 minutes in the foreground" claude_ran "TIMEOUT=1200000/1200000"
 check "the fix agent may read the log of a failed CI run" claude_ran "Bash(gh run view:*)"
+check "the fix agent may abort a merge" claude_ran "Bash(git merge --abort)"
+check "the fix agent may set the mode of a file" claude_ran "Bash(git update-index --chmod:*)"
 
 # Another push moves the branch while the fixer works, so the push of the fixer fails. The script
 # merges the branch and pushes the commit of the fixer. $1 is the file that the other push changes.
@@ -732,7 +734,15 @@ new_case fix-findings-merge-only
 fix_rules changes-requested false
 fix_merges_dev
 run fix-next-pr.sh
-check "a merge of dev alone is no correction" logged "--add-label needs-input"
+check "a merge of dev alone is no correction" logged "**Fixer:** I made no change"
+check "findings with no change go back to the review" logged "--add-label needs-review"
+check "findings with no change do not wait for the owner" not_logged "--add-label needs-input"
+
+new_case fix-findings-nothing
+fix_rules changes-requested false
+telegram fix-next-pr.sh
+check "findings with no change at all go back to the review" logged "--add-label needs-review"
+check "findings with no change at all do not notify the owner" not_notified "needs you"
 
 new_case fix-findings-with-owner-label
 fix_rules "changes-requested needs-owner" false
