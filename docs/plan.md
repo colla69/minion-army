@@ -129,7 +129,7 @@ from the pull request branch. Phase 5 limits the damage with a container.
 
 | Path | Holds |
 |---|---|
-| `~/.config/minion-army/config` | `REPOS`, `WORKERS`, `REVIEWERS` (template: `config.example`) |
+| `~/.config/minion-army/config` | `REPOS`, `WORKERS`, `FIXERS`, `REVIEWERS` (template: `config.example`) |
 | `~/.config/minion-army/agent.env` | `CLAUDE_CODE_OAUTH_TOKEN`, mode 600 |
 | `~/.cache/minion-army/` | Slot locks and claims for the whole machine |
 | `~/.cache/minion-army/projects/<owner>__<name>/` | The engine's clone, the worktrees, the last deployed commit |
@@ -140,7 +140,7 @@ touches that checkout. A claim names the project, such as `colla69/makeMyTaxes i
 
 ### 3.7 Slots across projects
 
-The slot counts stay global: `WORKERS` and `REVIEWERS` are for the whole machine, not for each
+The slot counts stay global: `WORKERS`, `FIXERS` and `REVIEWERS` are for the whole machine, not for each
 project. Two builds at the same time can crash the machine today, and more projects make that worse.
 
 - A free slot takes the oldest waiting work over all projects. Phase 1 is simpler: a slot goes
@@ -354,6 +354,14 @@ the pull request after the first push, so CI starts early. The script adds `need
 the worker ends, so the review does not take the pull request too soon. Before it ends, the worker
 waits with `gh pr checks --watch` and fixes a red run itself, at most twice. The fix agent waits
 for CI the same way after it pushes.
+
+### Fixers get their own slots — done on 2026-12-11
+
+A work slot took corrections first and new issues after. When many pull requests waited for
+corrections, no new issue started, and when the workers were busy with long issues, the corrections
+waited. Now `WORKERS` slots take only new issues, and `FIXERS` slots take only corrections and the
+owner's comments on pull requests. A fixer never takes an issue. The machine config sets both
+counts. The default is 2 each.
 
 ## 5. Open questions
 

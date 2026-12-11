@@ -138,14 +138,24 @@ run agent-loop.sh
 check "an idle round calls no Claude" claude_never_ran
 check "an idle round deploys nothing" test ! -e "$case_dir/deploy.log"
 check "an idle round clones the project" test -f "$project/clone/.minion/config.sh"
-check "without a slot setting, 2 reviewers and 2 workers start" \
-  test "$(units)" = "minion-army-review-1 minion-army-review-2 minion-army-work-1 minion-army-work-2 "
+check "without a slot setting, 2 reviewers, 2 workers and 2 fixers start" \
+  test "$(units)" = "minion-army-fix-1 minion-army-fix-2 minion-army-review-1 minion-army-review-2 minion-army-work-1 minion-army-work-2 "
 
 # The machine config sets how many slots start.
 new_case settings
-printf 'WORKERS=0\nREVIEWERS=1\n' >>"$case_dir/machine.conf"
+printf 'WORKERS=0\nFIXERS=1\nREVIEWERS=1\n' >>"$case_dir/machine.conf"
 run agent-loop.sh
-check "the machine config sets the number of slots" test "$(units)" = "minion-army-review-1 "
+check "the machine config sets the number of slots" test "$(units)" = "minion-army-fix-1 minion-army-review-1 "
+
+# A worker takes only new issues, and a fixer only corrections.
+new_case slot-kinds
+run agent-slot.sh work
+check "a work slot looks for issues" logged "issue list"
+check "a work slot does not look for corrections" not_logged "changes-requested"
+: >"$case_dir/gh.log"
+run agent-slot.sh fix
+check "a fix slot looks for corrections" logged "changes-requested"
+check "a fix slot does not take issues" not_logged "issue list"
 
 # A project without .minion/config.sh on dev takes no part.
 new_case no-config bare
@@ -196,7 +206,7 @@ hold_slot work-1
 run agent-loop.sh
 stop_holders
 check "a slot that runs is not started again" \
-  test "$(units)" = "minion-army-review-1 minion-army-review-2 minion-army-work-2 "
+  test "$(units)" = "minion-army-fix-1 minion-army-fix-2 minion-army-review-1 minion-army-review-2 minion-army-work-2 "
 
 # A pull request that another slot reviews is not taken. The next one is.
 new_case claimed-pr
@@ -919,7 +929,7 @@ check "the next round does not deploy again" test "$(wc -l <"$case_dir/deploy.lo
 # A fixer worktree stays after its run. Once its pull request is closed, the next round removes it,
 # unless it holds changes that are not committed.
 new_case stale-fix-worktree
-printf 'WORKERS=0\nREVIEWERS=0\n' >>"$case_dir/machine.conf"
+printf 'WORKERS=0\nFIXERS=0\nREVIEWERS=0\n' >>"$case_dir/machine.conf"
 leave_worktree fix-109 issue-103
 leave_worktree fix-110 issue-110
 leave_worktree fix-111 issue-111

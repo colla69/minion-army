@@ -45,6 +45,8 @@ flowchart TD
    started 30 minutes after the newest commit, the pull request gets `needs-input`, a comment that
    says how to start CI, and a message to the owner.
 4. **Fix.** On requested changes, the fix agent corrects the pull request. Then the review runs again.
+   The fix agents run in their own slots, so corrections do not wait for new issues, and new issues
+   do not wait for corrections.
    The fix agent also takes each comment of the owner that has no answer yet, on any open pull
    request. It answers with a comment that starts with `**Fixer:**`, and a change goes back to the
    review.
@@ -113,7 +115,7 @@ To merge a pull request yourself, add `needs-owner`.
 | An agent does more than its task | Each run lists the tools its agent can use. The worker and the fix agent cannot force a push or skip a commit hook |
 | An agent reaches the release branch | A rule on GitHub must stop direct pushes to `dev` and the release branch. Only the owner merges into the release branch |
 | The review and the fixes never end | After 10 rounds, the pull request goes to the owner. The comment `Keep going` allows 10 more |
-| The cost grows | Each agent run has a budget, and the machine has a fixed number of slots |
+| The cost grows | Each agent run has a budget, and the machine has a fixed number of slots: `WORKERS` for new issues, `FIXERS` for corrections, `REVIEWERS` for reviews |
 
 ## Set up the machine
 

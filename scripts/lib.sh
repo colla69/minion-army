@@ -26,6 +26,7 @@ export BASH_MAX_TIMEOUT_MS=$BASH_DEFAULT_TIMEOUT_MS
 load_machine_config() {
   REPOS=()
   WORKERS=2
+  FIXERS=2
   REVIEWERS=2
   ACCOUNT=
   NOTIFY=${NOTIFY:-owner}

@@ -13,8 +13,10 @@ REPOS=()
 # go in agent.env as TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.
 NOTIFY=owner
 
-# The number of slots for the whole machine: WORKERS for new issues and corrections, REVIEWERS for reviews.
+# The number of slots for the whole machine: WORKERS for new issues, FIXERS for corrections of pull
+# requests, REVIEWERS for reviews.
 WORKERS=2
+FIXERS=2
 REVIEWERS=2
 
 # How many minutes a shell command of an agent, such as a full test run, may run in the foreground.

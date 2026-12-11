@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One round of the working loop: the housekeeping of each project, then a start of each free slot.
-# The machine config sets the projects and how many slots run: WORKERS for new issues and corrections,
-# REVIEWERS for reviews. A change takes effect in the next round. A slot that runs finishes its work,
+# The machine config sets the projects and how many slots run: WORKERS for new issues, FIXERS for
+# corrections, REVIEWERS for reviews. A change takes effect in the next round. A slot that runs finishes its work,
 # also when its number is lowered. Each slot stops before any call to Claude if it has no work.
 # Usage: scripts/agent-loop.sh
 { # Bash reads this block in full before it runs it, so a change to this file during a run cannot break the run.
@@ -38,5 +38,6 @@ start_slot() { # kind, number
 
 for ((i = 1; i <= REVIEWERS; i++)); do start_slot review "$i"; done
 for ((i = 1; i <= WORKERS; i++)); do start_slot work "$i"; done
+for ((i = 1; i <= FIXERS; i++)); do start_slot fix "$i"; done
 exit
 }
