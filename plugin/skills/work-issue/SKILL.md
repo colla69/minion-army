@@ -59,7 +59,7 @@ pull request. The review agent and the owner decide what happens to it.
      knows what to test
    - How you checked it, with the checks that you ran and their results
    - What you did not do or did not check
-8. Wait for CI with `gh pr checks <number> --watch`, in the foreground. If it reports no checks, run
+8. Wait for CI with `gh pr checks <number> --watch --interval 60`, in the foreground. If it reports no checks, run
    it once more. If there are still none, the project has no CI: stop. If the command times out, run
    it again. If a check fails, take the run ID from the link of each failed check, read its log with
    `gh run view <run ID> --log-failed`, fix the cause, run step 5, commit, push, and wait again. After

@@ -49,7 +49,7 @@ The argument is the pull request number. Nobody answers while you run.
    answer. For a request, say what you changed, with the commit. If a comment only asks a question,
    answer it and change no code.
 
-7. If you pushed, wait for CI with `gh pr checks <number> --watch`, in the foreground. If it reports
+7. If you pushed, wait for CI with `gh pr checks <number> --watch --interval 60`, in the foreground. If it reports
    no checks, run it once more. If there are still none, the project has no CI: stop. If the command
    times out, run it again. If a check fails, read the log as in step 2, fix the cause, run step 4,
    commit, push, and wait again. Do this at most twice.

@@ -352,7 +352,7 @@ A red CI run cost a full round: the review skipped the pull request, then the fi
 log and pushed, then the review ran again. Now the worker pushes each commit right away and opens
 the pull request after the first push, so CI starts early. The script adds `needs-review` only when
 the worker ends, so the review does not take the pull request too soon. Before it ends, the worker
-waits with `gh pr checks --watch` and fixes a red run itself, at most twice. The fix agent waits
+waits with `gh pr checks --watch --interval 60` and fixes a red run itself, at most twice. The fix agent waits
 for CI the same way after it pushes.
 
 ### Fixers get their own slots — done on 2026-12-11
@@ -362,6 +362,13 @@ corrections, no new issue started, and when the workers were busy with long issu
 waited. Now `WORKERS` slots take only new issues, and `FIXERS` slots take only corrections and the
 owner's comments on pull requests. A fixer never takes an issue. The machine config sets both
 counts. The default is 2 each.
+
+### The CI wait polls once a minute — done on 2026-12-11
+
+`gh pr checks --watch` asks GitHub every 10 seconds. With several workers waiting for CI at once,
+the account ran out of its GitHub API limit, and every slot failed until the limit reset. The
+agents now wait with `--interval 60`. CI takes minutes, so the agent learns the result at most a
+minute later.
 
 ## 5. Open questions
 
