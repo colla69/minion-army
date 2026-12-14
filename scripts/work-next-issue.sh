@@ -49,7 +49,11 @@ while true; do
     start=origin/$branch
   fi
   prepare_worktree "$worktree" "$start"
-  if error=$(git_locked -C "$worktree" switch -q -C "$branch" 2>&1); then
+  # Git refuses to reset a branch that another worktree holds only since 2.42, so the script checks it
+  # itself. Otherwise an older git, as in Debian 12, resets the branch of a fixer's worktree.
+  if holder=$(branch_holder "$branch") && [[ -n "$holder" && "$holder" != "$worktree" ]]; then
+    error="the worktree $holder holds it"
+  elif error=$(git_locked -C "$worktree" switch -q -C "$branch" 2>&1); then
     rm -f "$told"
     break
   fi

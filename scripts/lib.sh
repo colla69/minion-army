@@ -211,6 +211,13 @@ prepare_worktree() { # directory, git ref
   fi
 }
 
+# Prints the folder of the worktree that has the branch checked out, or nothing.
+branch_holder() { # branch
+  git -C "$root" worktree list --porcelain | awk -v ref="branch refs/heads/$1" '
+    /^worktree / { folder = substr($0, 10) }
+    $0 == ref { print folder; exit }'
+}
+
 remove_worktree() { # directory
   git_locked -C "$root" worktree remove --force "$1" 2>/dev/null || true
 }

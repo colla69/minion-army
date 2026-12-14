@@ -1,0 +1,26 @@
+name: loop-test
+
+# The loop runs on Linux with systemd and on macOS with launchd. The same test runs on both, so a
+# change for one platform cannot break the other.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  loop-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # macOS has Bash 3.2 and no flock. The loop needs Bash 4 or later and flock first on PATH.
+      - if: runner.os == 'macOS'
+        run: |
+          brew install bash flock
+          echo "$(brew --prefix)/bin" >>"$GITHUB_PATH"
+      - run: bash --version | head -n 1
+      - run: tests/loop-test.sh
+      - run: bash -n scripts/*.sh

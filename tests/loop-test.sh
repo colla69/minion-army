@@ -10,6 +10,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 failures=0
 REPO=colla69/demo
+# The scripts commit, as in a release. A test machine, such as a CI runner, may have no git identity.
+test_identity() {
+  export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.org
+  export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.org
+}
+test_identity
 
 check() { # description, command...
   local description=$1
@@ -677,7 +683,7 @@ new_case fix-branch-moved-conflict
 fix_rules changes-requested false
 fix_branch_moves fixed.txt
 run fix-next-pr.sh
-unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+test_identity
 check "a fix with a conflict waits for the owner" logged "--add-label needs-input"
 check "a fix with a conflict names the conflict" logged "the merge of it has a conflict"
 check "a fix with a conflict keeps its commit in the worktree" git -C "$project/fix-116" log -1 --format=%s HEAD
