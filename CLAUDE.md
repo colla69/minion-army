@@ -13,7 +13,8 @@ its guards: the agents never merge, and a pull request can never change the loop
 - `gh` for every call to GitHub
 - The `claude` CLI in print mode (`claude -p`) for each agent run, with `plugin/` and the project's
   plugins as `--plugin-dir`. `python3` reads the plugin lists in `scripts/plugin-dirs.py`
-- A systemd user timer and `systemd-run` for the slots on Linux. On macOS, a launchd agent and
+- A systemd user timer and `systemd-run` for the slots on Linux. On macOS, a launchd agent that keeps
+  `scripts/run-forever.sh` alive (round, pause, caffeinate, log rotation), and
   `scripts/run-detached.sh`, which takes the arguments of `systemd-run`. Docker comes in a later phase
 - Linux and macOS both: no GNU-only flag without a fallback for macOS, such as `date -d` (use
   `epoch_of` in `scripts/lib.sh`)

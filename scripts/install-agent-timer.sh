@@ -20,13 +20,11 @@ if [[ "$(uname -s)" == Darwin ]]; then
   plist=$HOME/Library/LaunchAgents/$label.plist
   logs=$HOME/Library/Logs/minion-army
   mkdir -p "${plist%/*}" "$logs"
-  # The job is one process that runs a round and waits a minute, as the systemd timer does. launchd
-  # keeps it alive. A StartInterval job can stay pending for good on a Mac, so the job does not use
-  # one. Nice keeps the machine quick for its user while the agents work. AbandonProcessGroup lets
-  # the slots, which scripts/run-detached.sh starts, finish their work when the job stops. The job
-  # reads the private agent.env itself, so the token never goes in the plist. caffeinate keeps the
-  # Mac awake while the job runs: -i against idle sleep, -s against system sleep on power. -w ends it
-  # with the job. The display may still sleep, and a closed lid without a display still sleeps.
+  # The job is scripts/run-forever.sh: a round, a minute of pause, and again, as the systemd timer
+  # does. It reads agent.env, keeps the Mac awake with caffeinate, and rotates its log. launchd keeps
+  # it alive. A StartInterval job can stay pending for good on a Mac, so the job does not use one.
+  # Nice keeps the machine quick for its user while the agents work. AbandonProcessGroup lets the
+  # slots, which scripts/run-detached.sh starts, finish their work when the job stops.
   cat >"$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -36,8 +34,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
   <key>ProgramArguments</key>
   <array>
     <string>$(command -v bash)</string>
-    <string>-c</string>
-    <string>set -a; [ -f "\$HOME/.config/minion-army/agent.env" ] &amp;&amp; . "\$HOME/.config/minion-army/agent.env"; set +a; /usr/bin/caffeinate -i -s -w \$\$ &amp; while :; do "$engine/scripts/agent-loop.sh"; sleep 60; done</string>
+    <string>$engine/scripts/run-forever.sh</string>
   </array>
   <key>WorkingDirectory</key><string>$engine</string>
   <key>EnvironmentVariables</key>
@@ -46,8 +43,8 @@ if [[ "$(uname -s)" == Darwin ]]; then
   <key>KeepAlive</key><true/>
   <key>AbandonProcessGroup</key><true/>
   <key>Nice</key><integer>10</integer>
-  <key>StandardOutPath</key><string>$logs/minion-army-agent.log</string>
-  <key>StandardErrorPath</key><string>$logs/minion-army-agent.log</string>
+  <key>StandardOutPath</key><string>$logs/launchd.log</string>
+  <key>StandardErrorPath</key><string>$logs/launchd.log</string>
 </dict>
 </plist>
 PLIST

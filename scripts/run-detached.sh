@@ -28,6 +28,12 @@ done
 
 logs=${MINION_LOGS:-$HOME/Library/Logs/minion-army}
 mkdir -p "$logs"
+# On Linux the journal drops old lines. Here a log past MINION_LOG_KB (10 MB) moves to .1, and the
+# .1 before it goes. A slot runs one script at a time, so no other run writes to the log meanwhile.
+log=$logs/$unit.log
+if [[ -f "$log" ]] && (($(wc -c <"$log") > ${MINION_LOG_KB:-10240} * 1024)); then
+  mv -f "$log" "$log.1"
+fi
 optional=false
 if [[ "$env_file" == -* ]]; then optional=true; env_file=${env_file#-}; fi
 if [[ -n "$env_file" && ! -f "$env_file" ]] && ! $optional; then
@@ -48,7 +54,7 @@ fi
   printf '%s %s started\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$unit"
   "$@"
   printf '%s %s ended with %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$unit" "$?"
-) </dev/null >>"$logs/$unit.log" 2>&1 &
+) </dev/null >>"$log" 2>&1 &
 disown
 exit 0
 }

@@ -997,6 +997,27 @@ check "a detached run logs to the file of its unit" grep -q "minion-army-work-1 
 FAKE=$case_dir MINION_LOGS=$case_dir/logs "$source_root/scripts/run-detached.sh" \
   --property=EnvironmentFile="$case_dir/missing.env" true 2>/dev/null
 check "a detached run stops when a required environment file is missing" test $? -ne 0
+head -c 3000 /dev/zero >"$case_dir/logs/minion-army-work-1.log"
+MINION_LOG_KB=2 MINION_LOGS=$case_dir/logs "$source_root/scripts/run-detached.sh" --unit=minion-army-work-1 true
+for _ in 1 2 3 4 5 6 7 8 9 10; do grep -qs "work-1 ended" "$case_dir/logs/minion-army-work-1.log" && break; sleep 0.2; done
+check "a detached run moves a big log to .1" test "$(wc -c <"$case_dir/logs/minion-army-work-1.log.1")" -eq 3000
+check "a detached run starts a new log after the move" grep -q "work-1 ended" "$case_dir/logs/minion-army-work-1.log"
+# run-forever.sh, the job of the launchd agent, runs a round, pauses, and runs the next. It reads
+# agent.env and moves a big round log to .1.
+new_case forever
+mkdir -p "$case_dir/home/.config/minion-army" "$case_dir/logs"
+printf 'SECRET_FROM_FILE=from-file\n' >"$case_dir/home/.config/minion-army/agent.env"
+printf '#!/usr/bin/env bash\necho "round $SECRET_FROM_FILE"\n' >"$engine/scripts/agent-loop.sh"
+head -c 3000 /dev/zero >"$case_dir/logs/minion-army-agent.log"
+HOME=$case_dir/home MINION_LOGS=$case_dir/logs MINION_LOG_KB=2 MINION_ROUND_PAUSE=0.2 \
+  "$engine/scripts/run-forever.sh" &
+forever=$!
+for _ in $(seq 1 25); do (($(grep -cs "round from-file" "$case_dir/logs/minion-army-agent.log") >= 2)) && break; sleep 0.2; done
+kill "$forever"; wait "$forever" 2>/dev/null
+check "the job runs one round after another, with agent.env" \
+  test "$(grep -c "round from-file" "$case_dir/logs/minion-army-agent.log")" -ge 2
+check "the job moves a big round log to .1" test "$(wc -c <"$case_dir/logs/minion-army-agent.log.1")" -eq 3000
+
 check "a GitHub time reads the same with GNU and BSD date" \
   test "$(export XDG_CACHE_HOME=$case_dir/cache && source "$source_root/scripts/lib.sh" && epoch_of 2026-12-14T09:34:00Z)" == 1797240840
 
