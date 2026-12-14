@@ -36,9 +36,9 @@ epoch_of() { # time
   date -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s
 }
 
-# All settings live in settings/ of this repository. settings/local.env is gitignored, because the
-# repository is public: it holds the secrets and MINION_MACHINE, the name of this machine. The
-# settings that are not secret are committed in settings/$MINION_MACHINE.conf. A machine that has not
+# All settings live in settings/ of this repository, and git ignores them, because the repository is
+# public. settings/local.env holds the secrets and MINION_MACHINE, the name of this machine, and
+# settings/$MINION_MACHINE.conf holds the rest. A machine that has not
 # moved its settings yet still reads them from ~/.config/minion-army/.
 legacy_settings=$HOME/.config/minion-army
 

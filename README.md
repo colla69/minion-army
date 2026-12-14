@@ -126,7 +126,7 @@ systemd. On macOS, it runs with launchd: first run `brew install bash flock`, so
 the tools of macOS on `PATH`.
 
 1. Copy `settings/example.conf` to `settings/<machine>.conf`, set `ACCOUNT` to your GitHub
-   account, and commit it. All the settings of the loop live in `settings/`. To run only some projects on this machine, see [More than one machine](#more-than-one-machine).
+   account. All the settings of the loop live in `settings/`, and git ignores them. To run only some projects on this machine, see [More than one machine](#more-than-one-machine).
 2. Copy `settings/local.env.example` to `settings/local.env`, with mode 600, and set
    `MINION_MACHINE=<machine>`. For unattended runs, put `CLAUDE_CODE_OAUTH_TOKEN` there too. git
    ignores this file, so the secrets never reach the public repository.

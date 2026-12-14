@@ -33,9 +33,9 @@ its guards: the agents never merge, and a pull request can never change the loop
 Run the loop test through the `marketplace-base:test-runner` agent, so that only the failures reach
 the session.
 
-All machine settings live in `settings/`: `settings/<machine>.conf` is committed (template:
-`settings/example.conf`), and the gitignored `settings/local.env` holds the secrets and
-`MINION_MACHINE` (template: `settings/local.env.example`). A project opts in
+All machine settings live in `settings/`, and git ignores them, because the repository is public:
+`settings/<machine>.conf` (template: `settings/example.conf`), and `settings/local.env` with the
+secrets and `MINION_MACHINE` (template: `settings/local.env.example`). A project opts in
 with `.minion/config.sh` on its `dev` branch (template: `project.example/config.sh`).
 
 ## Map

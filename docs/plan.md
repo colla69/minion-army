@@ -129,7 +129,7 @@ from the pull request branch. Phase 5 limits the damage with a container.
 
 | Path | Holds |
 |---|---|
-| `settings/<machine>.conf` | `ACCOUNT`, `REPOS`, `EXCLUDE_REPOS`, `WORKERS`, `FIXERS`, `REVIEWERS` (template: `settings/example.conf`) |
+| `settings/<machine>.conf` (gitignored) | `ACCOUNT`, `REPOS`, `EXCLUDE_REPOS`, `WORKERS`, `FIXERS`, `REVIEWERS` (template: `settings/example.conf`) |
 | `settings/local.env` (gitignored) | `MINION_MACHINE`, `CLAUDE_CODE_OAUTH_TOKEN`, `TELEGRAM_*`, mode 600 |
 | `~/.cache/minion-army/` | Slot locks and claims for the whole machine |
 | `~/.cache/minion-army/projects/<owner>__<name>/` | The engine's clone, the worktrees, the last deployed commit |

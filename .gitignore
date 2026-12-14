@@ -1,2 +1,4 @@
 .idea/
 settings/local.env
+settings/*.conf
+!settings/example.conf

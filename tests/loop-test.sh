@@ -1037,7 +1037,7 @@ check "the job moves a big round log to .1" test "$(wc -c <"$case_dir/logs/minio
 rm -f "$engine/settings/local.env"
 
 # The settings of a machine live in settings/ of the repository: MINION_MACHINE in the gitignored
-# settings/local.env names the committed settings/<machine>.conf. A machine that has not moved its
+# settings/local.env names settings/<machine>.conf. A machine that has not moved its
 # settings yet still reads ~/.config/minion-army/.
 new_case settings
 settings_of() { # prints the config file and the environment file that the engine of the case reads
@@ -1049,7 +1049,7 @@ touch "$case_dir/home/.config/minion-army/config" "$case_dir/home/.config/minion
 check "a machine without settings/local.env still reads ~/.config/minion-army" \
   test "$(settings_of)" == "$case_dir/home/.config/minion-army/config $case_dir/home/.config/minion-army/agent.env"
 printf 'MINION_MACHINE=mac\n' >"$engine/settings/local.env"
-check "settings/local.env names the committed config of the machine" \
+check "settings/local.env names the config of the machine" \
   test "$(settings_of)" == "$engine/settings/mac.conf $engine/settings/local.env"
 rm -f "$engine/settings/local.env"
 
