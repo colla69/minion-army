@@ -134,7 +134,11 @@ the tools of macOS on `PATH`.
      `systemctl --user disable --now minion-army-agent.timer`.
    - macOS: the logs are in `~/Library/Logs/minion-army/`, one file for the rounds and one for each
      slot. To stop the loop, run `launchctl bootout gui/$(id -u)/minion-army.agent`. The agents run
-     with a lower priority, so the machine stays quick for you. The loop pauses while the Mac sleeps.
+     with a lower priority, so the machine stays quick for you. While the loop runs, `caffeinate`
+     keeps the Mac from sleeping. The display still sleeps, and a closed lid without a display still
+     puts the Mac to sleep. If the loop does not start after a login, run
+     `launchctl kickstart gui/$(id -u)/minion-army.agent`, and allow it under System Settings →
+     General → Login Items → Allow in the Background.
 
 4. Optional: to get Telegram messages, create a bot with `@BotFather`, send it one message, and put
    `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `agent.env`. Each time the loop stops and waits for

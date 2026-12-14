@@ -24,7 +24,9 @@ if [[ "$(uname -s)" == Darwin ]]; then
   # keeps it alive. A StartInterval job can stay pending for good on a Mac, so the job does not use
   # one. Nice keeps the machine quick for its user while the agents work. AbandonProcessGroup lets
   # the slots, which scripts/run-detached.sh starts, finish their work when the job stops. The job
-  # reads the private agent.env itself, so the token never goes in the plist.
+  # reads the private agent.env itself, so the token never goes in the plist. caffeinate keeps the
+  # Mac awake while the job runs: -i against idle sleep, -s against system sleep on power. -w ends it
+  # with the job. The display may still sleep, and a closed lid without a display still sleeps.
   cat >"$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -35,7 +37,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
   <array>
     <string>$(command -v bash)</string>
     <string>-c</string>
-    <string>set -a; [ -f "\$HOME/.config/minion-army/agent.env" ] &amp;&amp; . "\$HOME/.config/minion-army/agent.env"; set +a; while :; do "$engine/scripts/agent-loop.sh"; sleep 60; done</string>
+    <string>set -a; [ -f "\$HOME/.config/minion-army/agent.env" ] &amp;&amp; . "\$HOME/.config/minion-army/agent.env"; set +a; /usr/bin/caffeinate -i -s -w \$\$ &amp; while :; do "$engine/scripts/agent-loop.sh"; sleep 60; done</string>
   </array>
   <key>WorkingDirectory</key><string>$engine</string>
   <key>EnvironmentVariables</key>
