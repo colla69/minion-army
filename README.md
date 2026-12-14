@@ -126,7 +126,7 @@ systemd. On macOS, it runs with launchd: first run `brew install bash flock`, so
 the tools of macOS on `PATH`.
 
 1. Copy `config.example` to `~/.config/minion-army/config`, and set `ACCOUNT` to your GitHub
-   account.
+   account. To run only some projects on this machine, see [More than one machine](#more-than-one-machine).
 2. For unattended runs, put `CLAUDE_CODE_OAUTH_TOKEN` in `~/.config/minion-army/agent.env`, with
    mode 600. Keep this file outside every repository.
 3. Run `scripts/install-agent-timer.sh`.
@@ -152,6 +152,33 @@ The engine keeps its own clone of each project in `~/.cache/minion-army/projects
 your own checkout. Claude Code loads a project's plugins only in the folder where you installed them,
 so the engine hands each plugin that the project enables on `dev` to its agents. Install the
 project's plugins once on the machine, in your own checkout.
+
+## More than one machine
+
+The loop can run on several machines under the same account, with one set of projects on each. The
+machine config decides which projects run on that machine:
+
+- `ACCOUNT` finds each project of the account with `.minion/config.sh` on `dev`.
+- `REPOS` adds projects by name. With `ACCOUNT` empty, the machine runs only these.
+- `EXCLUDE_REPOS` leaves projects out, both found and listed ones.
+
+For example, a Mac runs every project except one that needs Linux, and a Linux machine runs only
+that one:
+
+```bash
+# On the Mac
+ACCOUNT=owner
+EXCLUDE_REPOS=(owner/linux-only)
+
+# On the Linux machine
+ACCOUNT=
+REPOS=(owner/linux-only)
+```
+
+Each project runs on one machine only. The workers skip an issue with `in-progress`, which GitHub
+shows to every machine, but the claims of the reviewers and fixers are files on each machine. Two
+machines would review and fix the same pull requests. Before you move a project, leave it out on the
+old machine first.
 
 ## Add a project
 

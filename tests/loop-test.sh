@@ -191,11 +191,28 @@ run agent-loop.sh
 check "discovery uses its cache in the next round" not_logged "repo list"
 check "the cached project still takes part" logged "pr list --repo $REPO"
 
+# EXCLUDE_REPOS leaves a project out on this machine, whether discovery found it or REPOS lists it.
+new_case exclude
+printf 'ACCOUNT=colla69\nREPOS=(colla69/listed)\nEXCLUDE_REPOS=(colla69/other colla69/listed)\n' >"$case_dir/machine.conf"
+cat >"$case_dir/rules.sh" <<'EOF'
+respond() {
+  case "$*" in
+    "repo list colla69"*) printf 'colla69/demo\ncolla69/other\n' ;;
+    "api repos/colla69/"*"/contents/.minion/config.sh?ref=dev"*) return 0 ;;
+  esac
+}
+EOF
+run agent-loop.sh
+check "an excluded project found by discovery takes no part" not_logged "--repo colla69/other"
+check "an excluded project of REPOS takes no part" not_logged "--repo colla69/listed"
+check "the other found project still takes part" logged "pr list --repo $REPO"
+
 # A failed listing keeps the last list, so a GitHub outage does not drop the projects for an hour.
 new_case discovery-fails
 echo "ACCOUNT=colla69" >"$case_dir/machine.conf"
 echo "colla69/demo" >"$(state)/discovered-colla69"
-touch -d "2 hours ago" "$(state)/discovered-colla69"
+touch -d "2 hours ago" "$(state)/discovered-colla69" 2>/dev/null ||
+  touch -t "$(date -v-2H +%Y%m%d%H%M)" "$(state)/discovered-colla69" # the touch and date of macOS
 echo 'respond() { case "$*" in "repo list"*) return 1 ;; esac; }' >"$case_dir/rules.sh"
 run agent-loop.sh
 check "a failed listing keeps the last list" logged "pr list --repo $REPO"

@@ -39,6 +39,7 @@ epoch_of() { # time
 # Reads the settings of this machine: the projects and the number of slots.
 load_machine_config() {
   REPOS=()
+  EXCLUDE_REPOS=()
   WORKERS=2
   FIXERS=2
   REVIEWERS=2
@@ -53,6 +54,16 @@ load_machine_config() {
   # agents this timeout.
   export NOTIFY AGENT_COMMAND_MINUTES
   discover_repos
+  exclude_repos
+}
+
+# Drops each project of EXCLUDE_REPOS, so a machine leaves out the projects that another machine runs.
+exclude_repos() {
+  local repo kept=()
+  for repo in "${REPOS[@]}"; do
+    [[ " ${EXCLUDE_REPOS[*]} " == *" $repo "* ]] || kept+=("$repo")
+  done
+  REPOS=("${kept[@]}")
 }
 
 # Sends a message to the owner on Telegram. Level "owner" is for each stop that waits for the owner,

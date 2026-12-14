@@ -6,7 +6,13 @@
 ACCOUNT=owner
 
 # More repositories, in addition to the ones of ACCOUNT. Each one needs .minion/config.sh on dev too.
+# With ACCOUNT empty, this machine runs only the projects listed here.
 REPOS=()
+
+# Projects that this machine leaves out, of ACCOUNT and of REPOS, such as one that another machine
+# runs. Each project runs on one machine only: two machines would review and fix the same pull
+# requests, because the claims of the slots are files on each machine.
+EXCLUDE_REPOS=()
 
 # Telegram messages: "owner" sends one each time the loop stops and waits for you, "all" also sends
 # the progress: pull requests opened, corrected and merged, and dev deployed. The bot token and the chat
