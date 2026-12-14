@@ -24,12 +24,14 @@ for repo in "${REPOS[@]}"; do
 done
 release_stale_claims
 
-# Starts a slot as its own systemd unit, unless a run of that slot is still active.
+# Starts a slot as its own systemd unit, unless a run of that slot is still active. Without systemd,
+# as on macOS, scripts/run-detached.sh takes the same arguments and starts the slot in the background.
 # The unit reads the token from a private file. It never goes on a command line.
+if command -v systemd-run >/dev/null; then starter=systemd-run; else starter=$scripts/run-detached.sh; fi
 start_slot() { # kind, number
   local slot=$1-$2
   flock -n "$state/slot-$slot.lock" true || return 0
-  ${AGENT_START:-systemd-run} --user --quiet --collect --unit="minion-army-$slot" \
+  ${AGENT_START:-$starter} --user --quiet --collect --unit="minion-army-$slot" \
     --working-directory="$engine" \
     --property=EnvironmentFile=-"$HOME/.config/minion-army/agent.env" \
     --setenv=PATH="$PATH" --setenv=AGENT_SLOT="$slot" \
