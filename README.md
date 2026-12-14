@@ -120,16 +120,21 @@ To merge a pull request yourself, add `needs-owner`.
 
 ## Set up the machine
 
-You need `bash`, `git`, `flock`, `python3`, systemd, and the [`claude`](https://claude.com/claude-code) and
-[`gh`](https://cli.github.com/) command line tools, each with a login.
+You need `bash` 4 or later, `git`, `flock`, `python3`, and the [`claude`](https://claude.com/claude-code) and
+[`gh`](https://cli.github.com/) command line tools, each with a login. On Linux, the loop runs with
+systemd. On macOS, it runs with launchd: first run `brew install bash flock`, so that both come before
+the tools of macOS on `PATH`.
 
 1. Copy `config.example` to `~/.config/minion-army/config`, and set `ACCOUNT` to your GitHub
    account.
 2. For unattended runs, put `CLAUDE_CODE_OAUTH_TOKEN` in `~/.config/minion-army/agent.env`, with
    mode 600. Keep this file outside every repository.
-3. Run `scripts/install-agent-timer.sh`. To read the logs, run
-   `journalctl --user -u 'minion-army-*'`. To stop the loop, run
-   `systemctl --user disable --now minion-army-agent.timer`.
+3. Run `scripts/install-agent-timer.sh`.
+   - Linux: to read the logs, run `journalctl --user -u 'minion-army-*'`. To stop the loop, run
+     `systemctl --user disable --now minion-army-agent.timer`.
+   - macOS: the logs are in `~/Library/Logs/minion-army/`, one file for the rounds and one for each
+     slot. To stop the loop, run `launchctl bootout gui/$(id -u)/minion-army.agent`. The agents run
+     with a lower priority, so the machine stays quick for you. The loop pauses while the Mac sleeps.
 
 4. Optional: to get Telegram messages, create a bot with `@BotFather`, send it one message, and put
    `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `agent.env`. Each time the loop stops and waits for

@@ -430,7 +430,7 @@ respond() {
   case "\$*" in
     "pr list"*) printf "\${FIRST:+\$FIRST\tsrc/first.sh\n}116\t${2:-src/example.sh}\n" ;;
     "pr checks \$FIRST "*) echo "\${FIRST_CHECKS:-}" ;;
-    "pr view \$FIRST --repo $REPO --json commits"*) date -u -d "\${FIRST_AGE:-0} minutes ago" +%Y-%m-%dT%H:%M:%SZ ;;
+    "pr view \$FIRST --repo $REPO --json commits"*) date -u -d "\${FIRST_AGE:-0} minutes ago" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-"\${FIRST_AGE:-0}"M +%Y-%m-%dT%H:%M:%SZ ;;
     "pr view 100 --repo $REPO --json state,files"*) echo "\${HELD_FILES:-}" ;;
     "pr view 116 --repo $REPO --json headRefOid,baseRefName"*) echo "dev $1" ;;
     "pr view 116 --repo $REPO --json headRefOid"*) echo $1 ;;
@@ -974,6 +974,25 @@ leave_worktree fix-109 issue-103
 telegram work-next-issue.sh
 check "an issue that is skipped again after a good setup notifies again" \
   test "$(grep -c "issue 103 needs you: no slot can start it" "$case_dir/curl.log")" -eq 2
+
+# Without systemd, as on macOS, run-detached.sh starts a slot in the background with the arguments of
+# systemd-run, reads the environment file, and writes the output to a log of the unit.
+new_case detached
+printf 'SECRET_FROM_FILE=from-file\n' >"$case_dir/agent.env"
+printf '#!/usr/bin/env bash\necho "$PWD $SECRET_FROM_FILE $AGENT_SLOT" >"$FAKE/detached.out"\n' >"$case_dir/bin/show-env"
+chmod +x "$case_dir/bin/show-env"
+FAKE=$case_dir MINION_LOGS=$case_dir/logs "$source_root/scripts/run-detached.sh" --user --quiet --collect \
+  --unit=minion-army-work-1 --working-directory="$case_dir" \
+  --property=EnvironmentFile=-"$case_dir/agent.env" --setenv=AGENT_SLOT=work-1 "$case_dir/bin/show-env"
+for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s "$case_dir/detached.out" ]] && break; sleep 0.2; done
+check "a detached run gets its directory, its file and its variables" \
+  test "$(cat "$case_dir/detached.out" 2>/dev/null)" == "$case_dir from-file work-1"
+check "a detached run logs to the file of its unit" grep -q "minion-army-work-1 started" "$case_dir/logs/minion-army-work-1.log"
+FAKE=$case_dir MINION_LOGS=$case_dir/logs "$source_root/scripts/run-detached.sh" \
+  --property=EnvironmentFile="$case_dir/missing.env" true 2>/dev/null
+check "a detached run stops when a required environment file is missing" test $? -ne 0
+check "a GitHub time reads the same with GNU and BSD date" \
+  test "$(export XDG_CACHE_HOME=$case_dir/cache && source "$source_root/scripts/lib.sh" && epoch_of 2026-12-14T09:34:00Z)" == 1797240840
 
 # GitHub's search index lags behind labels and new pull requests by minutes. With --author, --label or
 # --search, gh pr list and gh issue list use search, so the scripts filter in --jq instead.

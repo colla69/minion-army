@@ -22,6 +22,20 @@ AGENT_COMMAND_MINUTES=${AGENT_COMMAND_MINUTES:-20}
 export BASH_DEFAULT_TIMEOUT_MS=$((AGENT_COMMAND_MINUTES * 60000))
 export BASH_MAX_TIMEOUT_MS=$BASH_DEFAULT_TIMEOUT_MS
 
+# Where the owner reads the logs of the loop: the journal on Linux, files on macOS.
+if [[ "$(uname -s)" == Darwin ]]; then
+  MINION_LOGS=${MINION_LOGS:-$HOME/Library/Logs/minion-army}
+  LOG_HINT="Read the log: $MINION_LOGS"
+else
+  LOG_HINT="Read the log: journalctl --user -u 'minion-army-*'"
+fi
+
+# Prints the seconds since 1970 of a GitHub time, such as 2026-12-14T09:34:00Z. GNU date reads it
+# with -d, and the date of macOS with -j -f.
+epoch_of() { # time
+  date -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s
+}
+
 # Reads the settings of this machine: the projects and the number of slots.
 load_machine_config() {
   REPOS=()
@@ -192,7 +206,7 @@ prepare_worktree() { # directory, git ref
   if ! run_hook setup-worktree "$1"; then
     echo "The hook setup-worktree of $REPO failed." >&2
     notify owner "$REPO needs you: the hook setup-worktree failed, so no agent can start." \
-      "Read the log: journalctl --user -u 'minion-army-*'"
+      "$LOG_HINT"
     exit 1
   fi
 }
@@ -249,7 +263,7 @@ deploy_dev() {
       else
         echo "The dev deploy of $REPO failed." >&2
         notify owner "$REPO needs you: the dev deploy of ${target:0:7} failed." \
-          "Read the log: journalctl --user -u 'minion-army-*'"
+          "$LOG_HINT"
       fi
     fi
   ) 6>"$project/dev.lock"

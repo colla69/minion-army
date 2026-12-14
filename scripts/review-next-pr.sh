@@ -70,7 +70,7 @@ ci_waits() { # pull request
   fi
   [[ -z "$buckets" ]] || return 1
   committed=$(gh pr view "$1" --repo "$REPO" --json commits --jq '.commits[-1].committedDate' || true)
-  if [[ -z "$committed" ]] || (($(date +%s) - $(date -d "$committed" +%s) < CI_MISSING_MINUTES * 60)); then
+  if [[ -z "$committed" ]] || (($(date +%s) - $(epoch_of "$committed") < CI_MISSING_MINUTES * 60)); then
     echo "$REPO: pull request $1 has no checks yet." >&2
     return 0
   fi
