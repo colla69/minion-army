@@ -36,6 +36,29 @@ epoch_of() { # time
   date -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s
 }
 
+# All settings live in settings/ of this repository. settings/local.env is gitignored, because the
+# repository is public: it holds the secrets and MINION_MACHINE, the name of this machine. The
+# settings that are not secret are committed in settings/$MINION_MACHINE.conf. A machine that has not
+# moved its settings yet still reads them from ~/.config/minion-army/.
+legacy_settings=$HOME/.config/minion-army
+
+# Prints the environment file of this machine: the secrets, read by each round and each slot.
+machine_env_file() {
+  if [[ -n "${MINION_ENV_FILE:-}" ]]; then echo "$MINION_ENV_FILE"
+  elif [[ -f "$engine/settings/local.env" || ! -f "$legacy_settings/agent.env" ]]; then echo "$engine/settings/local.env"
+  else echo "$legacy_settings/agent.env"
+  fi
+}
+
+# Prints the config file of this machine: settings/<MINION_MACHINE>.conf.
+machine_config_file() {
+  local machine=${MINION_MACHINE:-$(sed -n 's/^MINION_MACHINE=//p' "$(machine_env_file)" 2>/dev/null)}
+  if [[ -n "${MINION_CONFIG:-}" ]]; then echo "$MINION_CONFIG"
+  elif [[ -n "$machine" || ! -f "$legacy_settings/config" ]]; then echo "$engine/settings/$machine.conf"
+  else echo "$legacy_settings/config"
+  fi
+}
+
 # Reads the settings of this machine: the projects and the number of slots.
 load_machine_config() {
   REPOS=()
@@ -45,10 +68,13 @@ load_machine_config() {
   REVIEWERS=2
   ACCOUNT=
   NOTIFY=${NOTIFY:-owner}
-  local config=${MINION_CONFIG:-$HOME/.config/minion-army/config}
+  local config
+  config=$(machine_config_file)
   if [[ -f "$config" ]]; then
     # shellcheck source=/dev/null
     source "$config"
+  else
+    echo "No settings for this machine: $config is missing. Set MINION_MACHINE in settings/local.env." >&2
   fi
   # The slots and the scripts that they start send their messages at this level, and give their
   # agents this timeout.
@@ -68,7 +94,7 @@ exclude_repos() {
 
 # Sends a message to the owner on Telegram. Level "owner" is for each stop that waits for the owner,
 # and always goes out. Level "all" is for progress, and goes out only with NOTIFY=all. Without
-# TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, from agent.env, nothing is sent. A failed send never stops
+# TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, from settings/local.env, nothing is sent. A failed send never stops
 # the loop. The token goes in a config file for curl, so it never shows in the list of processes.
 notify() { # level, text, link
   [[ -n "${TELEGRAM_BOT_TOKEN:-}" && -n "${TELEGRAM_CHAT_ID:-}" ]] || return 0

@@ -6,7 +6,7 @@
 # To stop it on macOS: launchctl bootout gui/$(id -u)/minion-army.agent
 set -euo pipefail
 
-engine=$(cd "$(dirname "$0")/.." && pwd)
+source "$(dirname "$0")/lib.sh"
 
 if [[ "$(uname -s)" == Darwin ]]; then
   # The scripts need Bash 4 or later and flock: brew install bash flock. The agent keeps the PATH of
@@ -21,7 +21,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
   logs=$HOME/Library/Logs/minion-army
   mkdir -p "${plist%/*}" "$logs"
   # The job is scripts/run-forever.sh: a round, a minute of pause, and again, as the systemd timer
-  # does. It reads agent.env, keeps the Mac awake with caffeinate, and rotates its log. launchd keeps
+  # does. It reads settings/local.env, keeps the Mac awake with caffeinate, and rotates its log. launchd keeps
   # it alive. A StartInterval job can stay pending for good on a Mac, so the job does not use one.
   # Nice keeps the machine quick for its user while the agents work. AbandonProcessGroup lets the
   # slots, which scripts/run-detached.sh starts, finish their work when the job stops.
@@ -69,8 +69,8 @@ Type=oneshot
 WorkingDirectory=$engine
 # A timer has no login shell, so the unit keeps the tools from the shell that installed it.
 Environment=PATH=$PATH
-# This private file holds CLAUDE_CODE_OAUTH_TOKEN for unattended runs. It stays outside the repository.
-EnvironmentFile=-%h/.config/minion-army/agent.env
+# This gitignored file holds CLAUDE_CODE_OAUTH_TOKEN for unattended runs, and MINION_MACHINE.
+EnvironmentFile=-$(machine_env_file)
 ExecStart=$engine/scripts/agent-loop.sh
 UNIT
 

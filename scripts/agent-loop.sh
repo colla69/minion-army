@@ -33,7 +33,7 @@ start_slot() { # kind, number
   flock -n "$state/slot-$slot.lock" true || return 0
   ${AGENT_START:-$starter} --user --quiet --collect --unit="minion-army-$slot" \
     --working-directory="$engine" \
-    --property=EnvironmentFile=-"$HOME/.config/minion-army/agent.env" \
+    --property=EnvironmentFile=-"$(machine_env_file)" \
     --setenv=PATH="$PATH" --setenv=AGENT_SLOT="$slot" \
     "$scripts/agent-slot.sh" "$1" || echo "Slot $slot did not start." >&2
 }

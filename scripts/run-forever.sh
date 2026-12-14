@@ -11,7 +11,8 @@ log=$logs/minion-army-agent.log
 mkdir -p "$logs"
 
 # The token stays in this private file and in the environment. It never goes in the plist.
-env_file=$HOME/.config/minion-army/agent.env
+source "$scripts/lib.sh"
+env_file=$(machine_env_file)
 if [[ -f "$env_file" ]]; then
   set -a
   # shellcheck source=/dev/null

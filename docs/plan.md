@@ -54,7 +54,7 @@ describes the flow, the labels and the guards. minion-army keeps that flow.
 |---|---|---|
 | minion-army (this repository) | The engine: scripts, generic skills, tests | The owner, by hand or through the loop itself later |
 | `.minion/` in each project | What only that project knows: commands, paths, hooks, extra rules | The owner only |
-| `~/.config/minion-army/` on the machine | The account, the number of slots, the budgets, the token | The owner only |
+| `settings/` in this repository | The account, the number of slots, the budgets; the token in the gitignored `settings/local.env` | The owner only |
 
 The engine no longer lives inside the project that it works on. So a pull request cannot change the
 scripts that review and merge it.
@@ -129,8 +129,8 @@ from the pull request branch. Phase 5 limits the damage with a container.
 
 | Path | Holds |
 |---|---|
-| `~/.config/minion-army/config` | `ACCOUNT`, `REPOS`, `EXCLUDE_REPOS`, `WORKERS`, `FIXERS`, `REVIEWERS` (template: `config.example`) |
-| `~/.config/minion-army/agent.env` | `CLAUDE_CODE_OAUTH_TOKEN`, mode 600 |
+| `settings/<machine>.conf` | `ACCOUNT`, `REPOS`, `EXCLUDE_REPOS`, `WORKERS`, `FIXERS`, `REVIEWERS` (template: `settings/example.conf`) |
+| `settings/local.env` (gitignored) | `MINION_MACHINE`, `CLAUDE_CODE_OAUTH_TOKEN`, `TELEGRAM_*`, mode 600 |
 | `~/.cache/minion-army/` | Slot locks and claims for the whole machine |
 | `~/.cache/minion-army/projects/<owner>__<name>/` | The engine's clone, the worktrees, the last deployed commit |
 
@@ -253,7 +253,7 @@ Done when: an agent run cannot read or write outside its worktree.
 
 `notify` in `scripts/lib.sh` sends a message through a Telegram bot each time the loop stops and
 waits for the owner. With `NOTIFY=all`, it also sends the progress. The token and the chat stay in
-`agent.env`, and the token goes to curl in a config file, never on a command line.
+`settings/local.env`, and the token goes to curl in a config file, never on a command line.
 
 ### Owner comments get answers — done on 2026-11-19
 

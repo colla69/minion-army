@@ -125,10 +125,11 @@ You need `bash` 4 or later, `git`, `flock`, `python3`, and the [`claude`](https:
 systemd. On macOS, it runs with launchd: first run `brew install bash flock`, so that both come before
 the tools of macOS on `PATH`.
 
-1. Copy `config.example` to `~/.config/minion-army/config`, and set `ACCOUNT` to your GitHub
-   account. To run only some projects on this machine, see [More than one machine](#more-than-one-machine).
-2. For unattended runs, put `CLAUDE_CODE_OAUTH_TOKEN` in `~/.config/minion-army/agent.env`, with
-   mode 600. Keep this file outside every repository.
+1. Copy `settings/example.conf` to `settings/<machine>.conf`, set `ACCOUNT` to your GitHub
+   account, and commit it. All the settings of the loop live in `settings/`. To run only some projects on this machine, see [More than one machine](#more-than-one-machine).
+2. Copy `settings/local.env.example` to `settings/local.env`, with mode 600, and set
+   `MINION_MACHINE=<machine>`. For unattended runs, put `CLAUDE_CODE_OAUTH_TOKEN` there too. git
+   ignores this file, so the secrets never reach the public repository.
 3. Run `scripts/install-agent-timer.sh`.
    - Linux: to read the logs, run `journalctl --user -u 'minion-army-*'`. To stop the loop, run
      `systemctl --user disable --now minion-army-agent.timer`.
@@ -141,7 +142,7 @@ the tools of macOS on `PATH`.
      General → Login Items → Allow in the Background.
 
 4. Optional: to get Telegram messages, create a bot with `@BotFather`, send it one message, and put
-   `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `agent.env`. Each time the loop stops and waits for
+   `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `settings/local.env`. Each time the loop stops and waits for
    you, the bot sends the project, the issue or pull request with its link, and the reason: a
    question of the worker, an approval that only you merge, 10 rounds without an approval, a
    decision for a person, a fix agent or a hook that failed. It also tells you when an issue reaches
