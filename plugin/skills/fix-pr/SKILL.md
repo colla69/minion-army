@@ -31,8 +31,8 @@ The argument is the pull request number. Nobody answers while you run.
    `CLAUDE.md`.
 2. If CI failed, run `gh pr checks <number>` and take the run ID from the link of each failed check.
    Read its log with `gh run view <run ID> --log-failed`, and find the cause with the failing test.
-   If there is a merge conflict, run
-   `git fetch origin dev` and `git merge origin/dev`.
+   Then run `git fetch origin dev` and `git merge origin/dev`, and resolve any conflict. No script
+   merges `dev` into the branch for you, so do this in every run, also without a conflict.
 3. Make the corrections, with tests. If a finding or an owner comment says that the pull request
    body is out of date, write the new body to a file outside the repository and run
    `gh pr edit <number> --body-file <file>`. The body must describe the change as it is now. Use
@@ -53,5 +53,8 @@ The argument is the pull request number. Nobody answers while you run.
    no checks, run it once more. If there are still none, the project has no CI: stop. If the command
    times out, run it again. If a check fails, read the log as in step 2, fix the cause, run step 4,
    commit, push, and wait again. Do this at most twice.
+8. When CI passes, run `git fetch origin dev` and `git merge origin/dev` again. If git says
+   `Already up to date`, you are done. Otherwise resolve any conflict, run step 4, commit, push, and
+   wait for CI as in step 7. Do this at most twice.
 
 Then stop. The script sends the pull request back to the review.

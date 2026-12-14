@@ -64,5 +64,9 @@ pull request. The review agent and the owner decide what happens to it.
    it again. If a check fails, take the run ID from the link of each failed check, read its log with
    `gh run view <run ID> --log-failed`, fix the cause, run step 5, commit, push, and wait again. After
    two fixes that did not make CI pass, name the failure in the pull request body.
+9. When CI passes, keep the branch up to date with `dev`: no script does it for you. Run
+   `git fetch origin dev` and `git merge origin/dev`. If git says `Already up to date`, you are done.
+   Otherwise resolve any conflict, run step 5, commit, push, and wait for CI as in step 8. Do this at
+   most twice. If `dev` moved again after that, say so in the pull request body.
 
 Then stop. The review takes the pull request when you end.

@@ -32,11 +32,13 @@ flowchart TD
    releases the issue again, the worker goes on from the branch `issue-N` that it pushed before, and
    first merges `dev` into it.
    The worker pushes each commit right away and opens the pull request after the first push, so CI
-   starts early. Before it ends, it waits for CI and fixes a red run itself, at most twice. The slot
+   starts early. Before it ends, it waits for CI and fixes a red run itself, at most twice. When CI
+   passes, it merges `dev` again if `dev` moved, and waits for CI once more. The fix agent does the
+   same, so each agent keeps its own branch up to date, and no script moves a branch under it. The slot
    stays busy while CI runs, but a red pull request no longer goes through the review and the fix
    agent. The fix agent also waits for CI after it pushes. Both ask GitHub for the CI state once a minute, so they do not use up
    the API limit of the account.
-3. **Review.** The script merges `dev` into each pull request branch that is behind. When CI passes,
+3. **Review.** When CI passes,
    a review agent starts in a new session, from `dev`. It did not write the code, and a pull request
    cannot change its own reviewer. A pull request with a merge conflict goes to the fix agent, and
    while it waits there, the review holds back each newer pull request that changes one of its files.

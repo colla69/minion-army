@@ -41,7 +41,7 @@ describes the flow, the labels and the guards. minion-army keeps that flow.
 | Worker | `work-next-issue.sh`, skill `work-issue` | The flow is. The tool list and the build commands are not |
 | Review and merge | `review-next-pr.sh`, skill `review-pr` | The flow is. The owner-only paths and the scans are not |
 | Corrections | `fix-next-pr.sh`, skill `fix-pr` | The flow is. The tool list is not |
-| Housekeeping | `update-pr-branches.sh`, `label-merged-issues.sh`, `remove-closed-worktrees.sh` | Yes |
+| Housekeeping | `label-merged-issues.sh`, `remove-closed-worktrees.sh` | Yes |
 | Promotion | skill `promote` | The steps are. Reading and setting the version is Maven |
 | Deploy | `deploy-dev.sh`, `deploy-live.sh` | No. Each project deploys in its own way |
 | Project checks | `privacy-scan.sh`, `law.sh`, agent `tax-law-checker` | No. They stay in `makeMyTaxes` |
@@ -265,7 +265,7 @@ owner comment waits, so a merge cannot pass over it.
 ### needs-owner is only a merge gate — done on 2026-11-19
 
 The scripts add `needs-owner` without removing other labels, and never remove it. Only the owner
-does. It stops only the merge: the branch update, the review and the fix agent run as usual. A real
+does. It stops only the merge: the review and the fix agent run as usual. A real
 stop of the loop (the round limit, a review that asks a person or has no clear verdict, a fix agent
 that did nothing) sets `needs-input` on the pull request instead, so the loop does not retry.
 
@@ -369,6 +369,15 @@ counts. The default is 2 each.
 the account ran out of its GitHub API limit, and every slot failed until the limit reset. The
 agents now wait with `--interval 60`. CI takes minutes, so the agent learns the result at most a
 minute later.
+
+### The agents keep their own branch up to date — done on 2026-12-14
+
+`update-pr-branches.sh` merged `dev` into each pull request branch on GitHub, once a round, from
+outside the agents. A branch then moved while a worker or a fix agent still had its own copy, CI ran
+again for each move, and a conflict was sent back by two scripts. Now the script is gone. The worker
+and the fix agent merge `origin/dev` when they start, and again after CI passes if `dev` moved, then
+wait for CI once more, at most twice. The review still sends a pull request with a conflict to the fix
+agent. A pull request that is only behind `dev`, with no conflict, is reviewed and merged as it is.
 
 ## 5. Open questions
 
