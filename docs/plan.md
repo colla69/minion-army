@@ -408,6 +408,12 @@ call that waits longer than `AGENT_COMMAND_MINUTES` goes to the background of th
 GitHub runs no CI on a pull request with a merge conflict. The review waited 30 minutes for the checks
 and then told the owner that CI never ran. Now it looks for a conflict before it looks at CI.
 
+### An issue that is done in part goes to the owner — done on 2026-12-16
+
+A worker can do only a part of an issue. Its pull request then does not name `Closes #N`, so after the
+merge the issue had no label, and nobody heard of the rest. Now `label-merged-issues.sh` finds such an
+issue by the branch `issue-N`, adds `needs-input` and a comment, and tells the owner.
+
 ## 5. Open questions
 
 1. **Closing pull requests.** Today nothing closes a pull request without a merge. Not decided yet.

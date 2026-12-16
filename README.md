@@ -62,7 +62,7 @@ flowchart TD
    If the fix agent makes no change for the findings, the pull request goes back to the review. The
    round limit stops a loop between the two.
 5. **Merge.** On an approval of the exact commit that the review read, the script merges into `dev`.
-   The issue gets the label `on-dev`, and the hook `deploy-dev` of the project updates the dev
+   The issue gets the label `on-dev`, or `needs-input` if the pull request did only a part of it. The hook `deploy-dev` of the project updates the dev
    environment. A gate stops only this step: if the pull request changes a path that only the owner
    merges, or the project's pre-review hook fails, the review and the fixes still run, and on an
    approval the pull request gets `needs-owner` with a comment that says why. The owner reads the

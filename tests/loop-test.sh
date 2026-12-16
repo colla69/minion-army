@@ -968,7 +968,7 @@ new_case notify-on-dev
 cat >"$case_dir/rules.sh" <<'EOF'
 respond() {
   case "$*" in
-    "pr list"*) echo "116 79" ;;
+    "pr list"*) echo "116 79 79" ;;
     "issue list"*) echo "79" ;;
   esac
 }
@@ -980,6 +980,32 @@ check "the message links the issue" notified "https://github.com/$REPO/issues/79
 rm "$case_dir/curl.log"
 telegram label-merged-issues.sh
 check "an issue on dev notifies the owner once" test ! -e "$case_dir/curl.log"
+check "an issue that its pull request closes gets no needs-input" not_logged "needs-input"
+
+part_rules() { # whether the issue has none of the loop's labels
+  cat >"$case_dir/rules.sh" <<EOF
+respond() {
+  case "\$*" in
+    "pr list"*) echo "116 79 " ;;
+    "issue view 79"*) echo "$1" ;;
+  esac
+}
+EOF
+}
+new_case part-of-issue
+part_rules true
+telegram label-merged-issues.sh
+check "an issue that is done in part gets needs-input" logged "issue edit 79 --repo $REPO --add-label needs-input"
+check "an issue that is done in part does not get on-dev" not_logged "--add-label on-dev"
+check "an issue that is done in part notifies the owner" notified "issue 79 needs you: pull request 116 did only a part of it"
+rm "$case_dir/curl.log"
+telegram label-merged-issues.sh
+check "an issue that is done in part notifies the owner once" test ! -e "$case_dir/curl.log"
+
+new_case part-of-queued-issue
+part_rules false
+telegram label-merged-issues.sh
+check "an issue that the owner queued again keeps its labels" not_logged "issue edit 79"
 
 # promote.sh does the next step of a release each time the owner runs it. The release branch is main.
 promote_case() { # name, version on main, then commits for dev as "subject|version" pairs

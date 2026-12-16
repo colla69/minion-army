@@ -54,7 +54,9 @@ pull request. The review agent and the owner decide what happens to it.
 7. If no pull request is open yet, open it with `gh pr create --base dev`. Otherwise write the body
    to a file outside the repository and run `gh pr edit <number> --body-file <file>`. Use
    `gh pr edit` only for the body. The body has these parts, in simple English:
-   - What changed, and `Closes #<number>`
+   - What changed, and `Closes #<number>`. If a part of the issue is left, write
+     `Part of #<number>` instead, and never put "close", "fix" or "resolve" right before the number:
+     the loop then asks the owner about the rest
    - Decisions: each open point that you decided in step 2, what you chose and why, so the owner
      knows what to test
    - How you checked it, with the checks that you ran and their results
