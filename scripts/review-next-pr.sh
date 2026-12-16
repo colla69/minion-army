@@ -1,107 +1,37 @@
 #!/usr/bin/env bash
-# Reviews the oldest waiting pull request into dev of one project in a new session, and merges it if the
-# review approves. This script does the merge, so a review cannot reach the release branch or merge other
+# Reviews one pull request into dev of a project, or the oldest that waits, in a new session, and merges
+# it if the review approves. This script does the merge, so a review cannot reach the release branch or merge other
 # work. It runs the review from dev and not from the pull request, so a pull request cannot change its
 # own reviewer. With no waiting pull request, it stops before any call to Claude.
-# Usage: MINION_REPO=owner/name scripts/review-next-pr.sh
+# Usage: MINION_REPO=owner/name scripts/review-next-pr.sh [pull request number]
 { # Bash reads this block in full before it runs it, so a change to this file during a run cannot break the run.
 set -euo pipefail
 
 source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/jobs.sh"
 take_slot
 if ! load_project "${MINION_REPO:?Set MINION_REPO to owner/name.}"; then
   echo "$MINION_REPO takes no part."
   exit 0
 fi
 
-# A pull request with a merge conflict holds back each newer pull request that changes one of its files.
-# Without the hold, newer pull requests merge while the fix agent merges dev, and the conflict comes back.
-# The hold ends when the pull request has no conflict, is closed, or after CONFLICT_HOLD_HOURS, so one
-# stuck pull request cannot stop the queue. A file conflict-N in the project folder marks the hold.
-CONFLICT_HOLD_HOURS=3
-
-# Prints the held paths as "number<TAB>path" lines, and removes the holds that ended.
-paths_on_hold() {
-  local marker held
-  for marker in "$project"/conflict-*; do
-    [[ -e "$marker" ]] || continue
-    held=${marker##*-}
-    if [[ -n "$(find "$marker" -mmin +$((CONFLICT_HOLD_HOURS * 60)))" ]]; then
-      rm -f "$marker"
-      continue
-    fi
-    local paths
-    paths=$(gh pr view "$held" --repo "$REPO" --json state,files \
-      --jq 'select(.state == "OPEN") | .files[].path' 2>/dev/null || true)
-    if [[ -z "$paths" ]]; then
-      rm -f "$marker"
-      continue
-    fi
-    sed "s/^/$held\t/" <<<"$paths"
-  done
-}
-
-on_hold() { # pull request, its paths separated by spaces
-  local held path
-  while IFS=$'\t' read -r held path; do
-    if [[ -n "$held" ]] && ((held < $1)) && [[ " $2 " == *" $path "* ]]; then
-      echo "$REPO: pull request $1 waits for pull request $held (merge conflict)." >&2
-      return 0
-    fi
-  done <<<"$held_paths"
-  return 1
-}
-
-# A pull request whose CI waits or never started keeps no place at the head of the queue: the review
-# takes the next one. CI that has not started CI_MISSING_MINUTES after the newest commit never will,
-# for example after an outage of GitHub Actions, so the owner hears about it.
-CI_MISSING_MINUTES=30
-
-ci_buckets() { # pull request; prints the states of the required checks, such as "pass" or "fail pending"
-  gh pr checks "$1" --repo "$REPO" --required --json bucket --jq '[.[].bucket] | unique | join(" ")' 2>/dev/null || true
-}
-
-ci_waits() { # pull request
-  local buckets committed
-  buckets=$(ci_buckets "$1")
-  if [[ "$buckets" == *pending* ]]; then
-    echo "$REPO: pull request $1 waits for CI." >&2
-    return 0
-  fi
-  [[ -z "$buckets" ]] || return 1
-  committed=$(gh pr view "$1" --repo "$REPO" --json commits --jq '.commits[-1].committedDate' || true)
-  if [[ -z "$committed" ]] || (($(date +%s) - $(epoch_of "$committed") < CI_MISSING_MINUTES * 60)); then
-    echo "$REPO: pull request $1 has no checks yet." >&2
-    return 0
-  fi
-  hand_ci_to_owner "$1" >&2
-  return 0
-}
-
-hand_ci_to_owner() { # pull request
-  set_pr_label "$1" needs-input needs-review
-  gh pr comment "$1" --repo "$REPO" --body "Automatic review stopped: CI never ran on the newest commit. Start it with a new push, or close and reopen the pull request. Then remove \`needs-input\` and add \`needs-review\`." >/dev/null
-  echo "$REPO: pull request $1: CI never ran, for the owner."
-  notify owner "$REPO pull request $1 needs you: CI never ran on its newest commit." "$(pr_link "$1")"
-}
-
 # needs-owner stops only the merge: the owner gets a review to read. The scripts add needs-owner and
 # never remove it, so only the owner does. needs-input marks a real stop: the loop waits for the owner.
-# A comment of the owner goes to the fix agent first, so a merge cannot pass over it.
 lock_choice
-held_paths=$(paths_on_hold)
-number=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 500 \
-  --json number,author,isCrossRepository,labels,comments,reviews,files \
-  --jq "$OWNER_COMMENT_WAITS"'[.[] | select(.author.login == env.OWNER) | select(.isCrossRepository | not)
-    | select([.labels[].name] | index("needs-review")) | select(owner_comment_waits | not)]
-    | sort_by(.number) | .[] | [.number, (.files | map(.path) | join(" "))] | @tsv' |
-  while IFS=$'\t' read -r candidate paths; do
-    is_claimed "pr $candidate" && continue
-    on_hold "$candidate" "$paths" && continue
-    ci_waits "$candidate" && continue
-    echo "$candidate"
-    break
-  done || true)
+if [[ -n "${1:-}" ]]; then
+  number=$1
+  if is_claimed "pr $number"; then
+    echo "$REPO: another slot works on pull request $number."
+    exit 0
+  fi
+  if ! is_own_pull "$number"; then
+    echo "$REPO: $number is not an open pull request of $OWNER into dev." >&2
+    exit 1
+  fi
+else
+  pulls=$(open_pulls)
+  number=$(review_jobs 1 "$pulls")
+fi
 if [[ -z "$number" ]]; then
   echo "$REPO: no pull request waits for a review."
   exit 0
@@ -125,6 +55,13 @@ send_back() { # message
   exit 0
 }
 
+# Before the CI check, because GitHub runs no CI on a pull request with a conflict.
+if has_conflict "$number"; then
+  [[ -e "$project/conflict-$number" ]] || touch "$project/conflict-$number"
+  send_back "This pull request has a merge conflict with dev. Merge dev into the branch."
+fi
+rm -f "$project/conflict-$number"
+
 checks=$(ci_buckets "$number")
 if [[ -z "$checks" || "$checks" == *pending* ]]; then
   echo "$REPO: pull request $number: CI is still running."
@@ -133,12 +70,6 @@ fi
 if [[ "$checks" != "pass" ]]; then
   send_back "CI failed. Fix the failure, and the review follows."
 fi
-
-if [[ "$(gh pr view "$number" --repo "$REPO" --json mergeable --jq .mergeable)" == "CONFLICTING" ]]; then
-  [[ -e "$project/conflict-$number" ]] || touch "$project/conflict-$number"
-  send_back "This pull request has a merge conflict with dev. Merge dev into the branch."
-fi
-rm -f "$project/conflict-$number"
 
 # The comment "Keep going" from the owner starts a new count of rounds.
 rounds=$(OWNER=$OWNER gh pr view "$number" --repo "$REPO" --json reviews,comments --jq '

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Gives the oldest waiting issue of one project to Claude, in its own worktree, up to a pull request into dev.
-# An issue waits until each issue that blocks it is on dev or closed. A number given by hand skips this check.
+# An issue waits until each issue that blocks it is on dev or closed. A given number skips this check:
+# scripts/agent-loop.sh makes it before it hands out the issue.
 # With no waiting issue, it stops before any call to Claude, so a run costs nothing.
 # Usage: MINION_REPO=owner/name scripts/work-next-issue.sh [issue number]
 { # Bash reads this block in full before it runs it, so a change to this file during a run cannot break the run.
 set -euo pipefail
 
-LABEL=agent-ready
-
 source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/jobs.sh"
+LABEL=$ISSUE_LABEL
 take_slot
 if ! load_project "${MINION_REPO:?Set MINION_REPO to owner/name.}"; then
   echo "$MINION_REPO takes no part."
@@ -20,7 +21,7 @@ fi
 skipped=()
 while true; do
   lock_choice
-  issue=${1:-$(next_unblocked_issue "$LABEL" "${skipped[@]}")}
+  issue=${1:-$(issue_jobs 1 "${skipped[@]}")}
   if [[ -z "$issue" ]]; then
     echo "$REPO: no issue waits."
     exit 0
@@ -42,7 +43,7 @@ while true; do
   branch=issue-$issue
   worktree=$project/$branch
   # The owner hears about a skipped issue once, not in every round. A good setup resets this.
-  told=$project/skip-notified-$issue
+  told=$(setup_failed_marker "$issue")
   # An issue that comes back after needs-input goes on from the branch that the worker pushed before.
   start=origin/dev
   if git_locked -C "$root" fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null; then
@@ -92,6 +93,14 @@ status=0
     --disallowedTools "Bash(*--no-verify*)" "Bash(git push*--force*)" "Bash(git push*-f*)" "Bash(git push*+*)"
 ) || status=$?
 
+# Without an answer from GitHub, nobody knows whether the pull request exists. The claim then stays, so
+# the next round removes in-progress, and a worker goes on from the pushed branch.
+if ! pulls=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 500 \
+  --json author,headRefName,url --jq '.[] | select(.author.login == env.OWNER) | [.headRefName, .url] | @tsv'); then
+  trap - EXIT
+  echo "$REPO: issue $issue: GitHub did not list the pull requests. The issue goes back to the queue." >&2
+  exit 1
+fi
 gh issue edit "$issue" --repo "$REPO" --remove-label in-progress --remove-label "$LABEL" >/dev/null
 # The worker can name its branch issue-N-something, for example when an old branch issue-N exists.
 pull_request=
@@ -100,8 +109,7 @@ while IFS=$'\t' read -r head url; do
     pull_request=$url
     break
   fi
-done < <(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 500 \
-  --json author,headRefName,url --jq '.[] | select(.author.login == env.OWNER) | [.headRefName, .url] | @tsv')
+done <<<"$pulls"
 if [[ -n "$pull_request" ]]; then
   gh pr edit "$pull_request" --repo "$REPO" --add-label needs-review >/dev/null
   echo "$REPO: issue $issue: $pull_request"

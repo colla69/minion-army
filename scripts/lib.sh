@@ -4,6 +4,9 @@ engine=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 state=${XDG_CACHE_HOME:-$HOME/.cache}/minion-army
 mkdir -p "$state/claims"
 
+# scripts/bin/gh waits for the rate limit of GitHub. It comes first on PATH, also for the agents.
+[[ ":$PATH:" == *":$engine/scripts/bin:"* ]] || export PATH=$engine/scripts/bin:$PATH
+
 # A change to these paths can weaken the guards of the loop, so the owner reviews it in every project.
 ENGINE_OWNER_ONLY='^(\.minion/|\.github/|\.githooks/|\.claude/)'
 
@@ -198,7 +201,11 @@ take_lock() { # name
   exec 9>"$state/$1.lock"
   flock -n 9 || { echo "$1 is busy."; exit 0; }
 }
-take_slot() { take_lock "slot-$AGENT_SLOT"; }
+# The claim that the round gave to this slot goes when the script ends, however it ends.
+take_slot() {
+  take_lock "slot-$AGENT_SLOT"
+  trap release EXIT
+}
 
 # Runs git while no other agent run changes the shared refs and worktrees of a clone.
 git_locked() { flock "$state/git.lock" git "$@"; }
@@ -212,12 +219,21 @@ lock_choice() {
 # Notes the work of this slot, so that no other slot takes it. The note goes when the script ends.
 claim() { # "issue N" or "pr N"
   echo "$REPO $1" >"$state/claims/$AGENT_SLOT"
-  trap release EXIT
   flock -u 7
 }
+# Notes work for a slot that starts next. Returns 1 when another slot has the work.
+claim_for() { # slot, "issue N" or "pr N"
+  local taken=0
+  lock_choice
+  if is_claimed "$2"; then taken=1; else echo "$REPO $2" >"$state/claims/$1"; fi
+  exec 7>&- # closes the lock, so the slot does not inherit it
+  return "$taken"
+}
 release() { rm -f "$state/claims/$AGENT_SLOT"; }
-# grep reads the files itself. A pipe from cat fails under pipefail when grep stops at the first match.
-is_claimed() { grep -qsx "$REPO $1" "$state"/claims/*; }
+# Says whether another slot has the work. The claim of this slot itself does not count.
+is_claimed() { # "issue N" or "pr N"
+  [[ -n "$(grep -lsx "$REPO $1" "$state"/claims/* | grep -vxF "$state/claims/$AGENT_SLOT")" ]]
+}
 
 # Removes the claim of a slot that stopped without its cleanup, for example after a kill.
 # The slot lock is free only when no run of that slot is active.
@@ -257,31 +273,6 @@ branch_holder() { # branch
 
 remove_worktree() { # directory
   git_locked -C "$root" worktree remove --force "$1" 2>/dev/null || true
-}
-
-# Prints the number of blockers of an issue that are not done. A blocker is done when it is closed or
-# has the label on-dev, because GitHub closes an issue only when its change reaches the release branch.
-unfinished_blockers() { # issue
-  gh api "repos/$REPO/issues/$1/dependencies/blocked_by?per_page=100" --jq \
-    '[.[] | select(.state == "open" and ((.labels | map(.name) | index("on-dev")) | not))] | length'
-}
-
-# Prints the oldest issue with the label that has no unfinished blocker, and is not one of the skipped issues.
-# A failed lookup prints no count, so the issue counts as blocked until the next round.
-next_unblocked_issue() { # label, skipped issues...
-  local candidate skipped=" ${*:2} "
-  # Without --label, --author and --search: gh would use GitHub search, which lags by minutes.
-  for candidate in $(OWNER=$OWNER LABEL=$1 gh issue list --repo "$REPO" --state open --limit 500 \
-    --json number,author,labels --jq '[.[] | select(.author.login == env.OWNER) | [.labels[].name] as $names
-      | select(($names | index(env.LABEL)) and ($names | index("in-progress") | not)
-        and ($names | index("needs-input") | not))] | sort_by(.number) | .[].number'); do
-    [[ "$skipped" == *" $candidate "* ]] && continue
-    is_claimed "issue $candidate" && continue
-    if [[ "$(unfinished_blockers "$candidate")" == 0 ]]; then
-      echo "$candidate"
-      return
-    fi
-  done
 }
 
 set_pr_label() { # pull request, label to add, the rest are labels to remove

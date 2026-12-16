@@ -44,6 +44,8 @@ with `.minion/config.sh` on its `dev` branch (template: `project.example/config.
 |---|---|
 | Clone, config and hooks of a project | `load_project` and `run_hook` in `scripts/lib.sh` |
 | Claims and locks between slots | `scripts/lib.sh` |
+| The lookup for work, once a round | `scripts/jobs.sh`, handed out by `scripts/agent-loop.sh` |
+| The wait for the GitHub rate limit | `scripts/bin/gh`, before the real `gh` on `PATH` |
 | The merge and its guards | `scripts/review-next-pr.sh` |
 | The skills the agents run | `plugin/skills/` |
 | Telegram messages to the owner | `notify` in `scripts/lib.sh` |
@@ -53,6 +55,7 @@ with `.minion/config.sh` on its `dev` branch (template: `project.example/config.
 - Each script wraps its body in `{ ...; exit; }`, so Bash reads the whole file before it runs it. A
   change to the file during a run then cannot break the run.
 - A step that finds no work must stop before any call to Claude, so an idle round costs nothing.
+- Only `scripts/agent-loop.sh` looks for work. A slot gets one project and one number, and never looks.
 - Each script that starts an agent lists the tools the agent can use. Never start an agent with all
   tools.
 - Each place where the loop stops and waits for the owner calls `notify owner`. A new stop needs one

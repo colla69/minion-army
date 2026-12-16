@@ -36,7 +36,7 @@ flowchart TD
    passes, it merges `dev` again if `dev` moved, and waits for CI once more. The fix agent does the
    same, so each agent keeps its own branch up to date, and no script moves a branch under it. The slot
    stays busy while CI runs, but a red pull request no longer goes through the review and the fix
-   agent. The fix agent also waits for CI after it pushes. Both ask GitHub for the CI state once a minute, so they do not use up
+   agent. The fix agent also waits for CI after it pushes. Both ask GitHub for the CI state every 5 minutes, so they do not use up
    the API limit of the account.
 3. **Review.** When CI passes,
    a review agent starts in a new session, from `dev`. It did not write the code, and a pull request
@@ -119,6 +119,7 @@ To merge a pull request yourself, add `needs-owner`.
 | An agent reaches the release branch | A rule on GitHub must stop direct pushes to `dev` and the release branch. Only the owner merges into the release branch |
 | The review and the fixes never end | After 10 rounds, the pull request goes to the owner. The comment `Keep going` allows 10 more |
 | The cost grows | Each agent run has a budget, and the machine has a fixed number of slots: `WORKERS` for new issues, `FIXERS` for corrections, `REVIEWERS` for reviews |
+| The loop uses up the GitHub API limit | One round looks for work once and hands the jobs to the free slots. At the limit, each call waits for the reset and runs again |
 
 ## Set up the machine
 

@@ -143,8 +143,8 @@ touches that checkout. A claim names the project, such as `colla69/makeMyTaxes i
 The slot counts stay global: `WORKERS`, `FIXERS` and `REVIEWERS` are for the whole machine, not for each
 project. Two builds at the same time can crash the machine today, and more projects make that worse.
 
-- A free slot takes the oldest waiting work over all projects. Phase 1 is simpler: a slot goes
-  through the projects in the order of `REPOS`, and takes at most one item from each.
+- The round looks for work once and hands each job to a free slot. The project with the fewest running
+  jobs of that kind comes first, and inside a project the oldest job. A slot never looks for work.
 - The engine offers one build lock for the whole machine, as a command that a project puts in front
   of its build. It replaces `scripts/build.sh`.
 
@@ -370,6 +370,12 @@ the account ran out of its GitHub API limit, and every slot failed until the lim
 agents now wait with `--interval 60`. CI takes minutes, so the agent learns the result at most a
 minute later.
 
+### The CI wait polls every 5 minutes — done on 2026-12-14
+
+With 5 workers and 5 fixers on one machine, polling once a minute still used up the GitHub API
+limit. The agents now wait with `--interval 300`. CI takes 8 to 30 minutes, so the agent learns the
+result at most 5 minutes later.
+
 ### The agents keep their own branch up to date — done on 2026-12-14
 
 `update-pr-branches.sh` merged `dev` into each pull request branch on GitHub, once a round, from
@@ -378,6 +384,29 @@ again for each move, and a conflict was sent back by two scripts. Now the script
 and the fix agent merge `origin/dev` when they start, and again after CI passes if `dev` moved, then
 wait for CI once more, at most twice. The review still sends a pull request with a conflict to the fix
 agent. A pull request that is only behind `dev`, with no conflict, is reviewed and merged as it is.
+
+### One lookup for each round, and the rate limit only makes the loop wait — done on 2026-12-16
+
+Each free slot looked for its own work in each project, so 15 slots and 3 projects made about 45
+lookups a round, also with no work. That used up the GitHub API limit. A script then died between two
+labels, after its agent had finished, and the issue or the pull request stood still without a message.
+
+Now `agent-loop.sh` is the only one that looks. It makes one call for the pull requests and one for
+the issues of each project, plus a check of the blockers or of CI for each candidate. It writes the
+claim, and then starts one slot for each job with its project and its number. A round with no free
+slot does not look, and a round with no work starts no slot. The functions are in `scripts/jobs.sh`.
+The scripts still find their own work when the owner runs them by hand without a number.
+
+`scripts/bin/gh` comes before the real `gh` on `PATH`, for the scripts and for the agents. When GitHub
+refuses a call because of the rate limit, it waits for the reset and runs the call again. It also
+repeats a call whose connection broke, unless that could post a comment twice. Below 300
+calls left, a round starts nothing, so the agents that run can finish. One limit stays: an agent's
+call that waits longer than `AGENT_COMMAND_MINUTES` goes to the background of that agent.
+
+### A conflict without CI goes to the fix agent at once — done on 2026-12-16
+
+GitHub runs no CI on a pull request with a merge conflict. The review waited 30 minutes for the checks
+and then told the owner that CI never ran. Now it looks for a conflict before it looks at CI.
 
 ## 5. Open questions
 

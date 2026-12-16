@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Stands before the real gh on PATH, for the scripts of the loop and for the shell of each agent. When
+# GitHub refuses a call because of its rate limit, this waits until the limit resets and runs the call
+# again. So the limit only makes the loop wait, and a run never stops between two labels. A call whose
+# connection broke runs again too.
+# Usage: the same as gh
+{ # Bash reads this block in full before it runs it, so a change to this file during a run cannot break the run.
+set -uo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+PATH=:$PATH:
+while [[ "$PATH" == *":$here:"* ]]; do PATH=${PATH/":$here:"/:}; done
+PATH=${PATH#:}
+PATH=${PATH%:}
+
+# GitHub resets a limit after at most an hour. A limit that lasts longer is another problem.
+MAX_WAIT_SECONDS=7800
+# GitHub gives no reset time for its limit on bursts of calls, and asks to wait at least a minute.
+BURST_WAIT_SECONDS=60
+
+# Prints the time when each used-up limit is back, or nothing. GitHub does not count this call.
+reset_time() {
+  gh api rate_limit --jq '[.resources.core, .resources.graphql | select(.remaining == 0) | .reset] | max // empty' 2>/dev/null
+}
+
+# Short sleeps, because the clock of a sleeping Mac goes on and its sleep command does not.
+wait_until() { # time
+  local left
+  while left=$(($1 - $(date +%s))) && ((left > 0)); do sleep $((left < 30 ? left : 30)); done
+}
+
+answer=$(mktemp -d)
+trap 'rm -rf "$answer"' EXIT
+
+# A body from standard input, as in --body-file -, is kept for the next try.
+input=/dev/stdin
+if [[ " $* " == *" - "* ]]; then
+  input=$answer/in
+  cat >"$input"
+fi
+
+# GitHub may have done the work of a call whose connection broke, so a call that would then post a second
+# comment, review or pull request does not run again.
+connection_tries=3
+case " $* " in *" comment "* | *" review "* | *" create "*) connection_tries=1 ;; esac
+connection_broke() { grep -qiE 'connection reset|connection refused|i/o timeout|TLS handshake timeout|unexpected EOF|no such host|error connecting' "$answer/err"; }
+
+give_up=$(($(date +%s) + MAX_WAIT_SECONDS))
+while true; do
+  status=0
+  if [[ "$input" == /dev/stdin ]]; then gh "$@" >"$answer/out" 2>"$answer/err" || status=$?
+  else gh "$@" <"$input" >"$answer/out" 2>"$answer/err" || status=$?
+  fi
+  if ((status != 0)) && connection_broke && ((--connection_tries > 0)); then
+    sleep "${MINION_RETRY_PAUSE:-5}"
+    continue
+  fi
+  if ((status == 0)) || ! grep -qi 'rate limit' "$answer/err" || (($(date +%s) > give_up)); then break; fi
+  reset=$(reset_time)
+  [[ "$reset" =~ ^[0-9]+$ ]] || reset=$(($(date +%s) + BURST_WAIT_SECONDS))
+  echo "GitHub refused a call because of its rate limit. Trying again in $(((reset - $(date +%s)) / 60 + 1)) minutes." >&2
+  wait_until $((reset + 2))
+done
+cat "$answer/out"
+cat "$answer/err" >&2
+exit "$status"
+}

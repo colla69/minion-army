@@ -144,24 +144,135 @@ run agent-loop.sh
 check "an idle round calls no Claude" claude_never_ran
 check "an idle round deploys nothing" test ! -e "$case_dir/deploy.log"
 check "an idle round clones the project" test -f "$project/clone/.minion/config.sh"
-check "without a slot setting, 2 reviewers, 2 workers and 2 fixers start" \
-  test "$(units)" = "minion-army-fix-1 minion-army-fix-2 minion-army-review-1 minion-army-review-2 minion-army-work-1 minion-army-work-2 "
+check "an idle round starts no slot" test -z "$(units)"
+calls() { grep -cE -- "$1" "$case_dir/gh.log"; } # regular expression
+check "a round looks once for pull requests" test "$(calls '^pr list .*--base dev .*owner_comment_waits')" -eq 1
+check "a round looks once for issues" test "$(calls '^issue list .*env.LABEL')" -eq 1
+
+# The round hands each job to one free slot. These rules have 3 jobs of each kind.
+many_jobs() {
+  cat >"$case_dir/rules.sh" <<'RULES'
+respond() {
+  case "$*" in
+    "pr list"*owner_comment_waits*) printf 'fix\t1\ta\nreview\t2\tb\nfix\t3\tc\nreview\t4\td\nfix\t5\te\nreview\t6\tf\nnone\t7\tg\n' ;;
+    "issue list"*) printf '11\n12\n13\n' ;;
+    *dependencies/blocked_by*) echo 0 ;;
+    "pr checks"*) echo pass ;;
+  esac
+}
+RULES
+  # A slot that only notes its job, as a slot that still runs when the round ends.
+  cat >"$case_dir/bin/fake-start" <<'START'
+#!/usr/bin/env bash
+for part in "$@"; do case "$part" in --unit=*) unit=${part#--unit=minion-army-} ;; esac; done
+echo "$unit ${*: -3}" >>"$FAKE/jobs.log"
+START
+}
+jobs_of() { sort "$case_dir/jobs.log" 2>/dev/null | tr '\n' ' '; }
+new_case hand-out
+many_jobs
+run agent-loop.sh
+check "without a slot setting, 2 slots of each kind get the oldest jobs" test "$(jobs_of)" = \
+  "fix-1 fix $REPO 1 fix-2 fix $REPO 3 review-1 review $REPO 2 review-2 review $REPO 4 work-1 work $REPO 11 work-2 work $REPO 12 "
+check "each job is claimed before its slot starts" grep -qx "$REPO issue 12" "$(state)/claims/work-2"
+check "the lookup for 6 slots is one call" test "$(calls '^pr list .*owner_comment_waits')" -eq 1
+rm "$case_dir/jobs.log"
+for slot in fix-1 fix-2 review-1 review-2 work-1 work-2; do hold_slot "$slot"; done
+: >"$case_dir/gh.log"
+run agent-loop.sh
+check "a round with no free slot looks for no work" test "$(calls 'owner_comment_waits|env.LABEL')" -eq 0
+printf 'WORKERS=3\nFIXERS=3\nREVIEWERS=3\n' >>"$case_dir/machine.conf"
+run agent-loop.sh
+stop_holders
+check "the next round hands out no job twice" \
+  test "$(jobs_of)" = "fix-3 fix $REPO 5 review-3 review $REPO 6 work-3 work $REPO 13 "
+
+# The free slots go to the project with the fewest running jobs first.
+new_case fair-projects
+many_jobs
+mkdir -p "$(state)/claims"
+other=$case_dir/remote/colla69/other.git
+git clone -q --bare "$origin" "$other"
+printf 'REPOS=(colla69/demo colla69/other)\nWORKERS=4\nFIXERS=0\nREVIEWERS=0\n' >"$case_dir/machine.conf"
+echo "$REPO issue 11" >"$(state)/claims/work-1"
+echo "$REPO issue 12" >"$(state)/claims/work-2"
+hold_slot work-1
+hold_slot work-2
+run agent-loop.sh
+stop_holders
+check "a project with running jobs waits for the other project" \
+  test "$(jobs_of)" = "work-3 work colla69/other 11 work-4 work colla69/other 12 "
+
+# The rate limit of GitHub makes a call wait. The fake refuses the first 2 calls that set a label.
+new_case rate-limit
+work_rules 104 'issue-104\thttps://example.org/pull/116\n'
+cat >>"$case_dir/rules.sh" <<'EOF'
+eval "other_$(declare -f respond)"
+respond() {
+  case "$*" in
+    "api rate_limit"*) echo $(($(date +%s) + 1)) ;;
+    "pr edit"*)
+      echo x >>"$FAKE/refused"
+      (($(wc -l <"$FAKE/refused") > 2)) || { echo "GraphQL: API rate limit exceeded for user ID 1." >&2; return 1; }
+      ;;
+    *) other_respond "$@" ;;
+  esac
+}
+EOF
+run work-next-issue.sh
+status=$?
+check "a run that meets the rate limit ends with exit code 0" test "$status" -eq 0
+check "a call that the rate limit refused runs again" test "$(wc -l <"$case_dir/refused")" -eq 3
+check "the log tells about the rate limit" grep -q "rate limit. Trying again" "$case_dir/out.log"
+check "the rate limit brings no needs-input" not_logged "--add-label needs-input"
+echo 'respond() { [[ "$*" != "api rate_limit"* ]] || date +%s; if [[ "$1" == pr ]]; then cat >>"$FAKE/body"; echo x >>"$FAKE/tries"; (($(wc -l <"$FAKE/tries") > 1)) || { echo "API rate limit exceeded" >&2; return 1; }; fi; }' >"$case_dir/rules.sh"
+echo "made-up body" | FAKE=$case_dir PATH="$engine/scripts/bin:$case_dir/bin:$PATH" gh pr comment 1 --body-file - 2>/dev/null
+check "a call that runs again gets its standard input again" test "$(grep -c "made-up body" "$case_dir/body")" -eq 2
+echo 'respond() { echo "x $1"; echo "no such thing" >&2; return 4; }' >"$case_dir/rules.sh"
+output=$(FAKE=$case_dir PATH="$engine/scripts/bin:$case_dir/bin:$PATH" gh issue view 1 2>&1)
+check "another failure of gh passes through at once" test "$? $output" = "4 x issue
+no such thing"
+
+broken() { # arguments of gh; prints how often the fake gh ran when each connection breaks
+  : >"$case_dir/tries"
+  FAKE=$case_dir MINION_RETRY_PAUSE=0 PATH="$engine/scripts/bin:$case_dir/bin:$PATH" gh "$@" >/dev/null 2>&1
+  wc -l <"$case_dir/tries"
+}
+echo 'respond() { echo x >>"$FAKE/tries"; echo "read: connection reset by peer" >&2; return 1; }' >"$case_dir/rules.sh"
+check "a call whose connection broke runs 3 times at most" test "$(broken pr view 1)" -eq 3
+check "a comment whose connection broke does not run again" test "$(broken pr comment 1 --body x)" -eq 1
+
+new_case few-calls-left
+many_jobs
+sed -i.bak 's/  case "$\*" in/&\n    "api rate_limit"*) echo 299 ;;/' "$case_dir/rules.sh"
+run agent-loop.sh
+check "a round near the rate limit starts no slot" test -z "$(jobs_of)"
+check "a round near the rate limit says so" grep -q "Only 299 GitHub calls are left" "$case_dir/out.log"
+
+# A failed list of pull requests does not count as "no pull request".
+new_case pull-list-fails
+work_rules 104
+sed -i.bak 's/"pr list"\*) .*/"pr list"*) return 1 ;;/' "$case_dir/rules.sh"
+run work-next-issue.sh
+check "a failed list of pull requests sets no needs-input" not_logged "--add-label needs-input"
+check "a failed list of pull requests keeps the claim for the next round" test -n "$(ls "$(state)/claims")"
+run agent-loop.sh
+check "the next round puts the issue back in the queue" logged "issue edit 104 --repo $REPO --remove-label in-progress"
 
 # The machine config sets how many slots start.
-new_case settings
+new_case slot-numbers
+many_jobs
 printf 'WORKERS=0\nFIXERS=1\nREVIEWERS=1\n' >>"$case_dir/machine.conf"
 run agent-loop.sh
-check "the machine config sets the number of slots" test "$(units)" = "minion-army-fix-1 minion-army-review-1 "
+check "the machine config sets the number of slots" test "$(jobs_of)" = "fix-1 fix $REPO 1 review-1 review $REPO 2 "
+check "without workers, no round looks for issues" not_logged "issue list"
 
-# A worker takes only new issues, and a fixer only corrections.
-new_case slot-kinds
-run agent-slot.sh work
-check "a work slot looks for issues" logged "issue list"
-check "a work slot does not look for corrections" not_logged "changes-requested"
-: >"$case_dir/gh.log"
-run agent-slot.sh fix
-check "a fix slot looks for corrections" logged "changes-requested"
-check "a fix slot does not take issues" not_logged "issue list"
+# A whole round with the real slots: the worker and the reviewer run the job that the round gave them.
+new_case round-to-slot
+work_rules 104 'issue-104\thttps://example.org/pull/116\n'
+run agent-loop.sh
+check "a slot works on the issue that the round gave it" claude_ran "/minion:work-issue 104"
+check "a slot removes its claim at the end" test -z "$(ls "$(state)/claims")"
 
 # A project without .minion/config.sh on dev takes no part.
 new_case no-config bare
@@ -225,18 +336,19 @@ check "init creates the label needs-owner" logged "label create needs-owner --re
 
 # A slot that still runs is not started again.
 new_case busy-slot
+many_jobs
 hold_slot work-1
 run agent-loop.sh
 stop_holders
 check "a slot that runs is not started again" \
-  test "$(units)" = "minion-army-fix-1 minion-army-fix-2 minion-army-review-1 minion-army-review-2 minion-army-work-2 "
+  test "$(jobs_of)" = "fix-1 fix $REPO 1 fix-2 fix $REPO 3 review-1 review $REPO 2 review-2 review $REPO 4 work-2 work $REPO 11 "
 
 # A pull request that another slot reviews is not taken. The next one is.
 new_case claimed-pr
 cat >"$case_dir/rules.sh" <<'EOF'
 respond() {
   case "$*" in
-    "pr list"*) printf '116\n117\n' ;;
+    "pr list"*) printf 'review\t116\ta\nreview\t117\tb\n' ;;
     "pr checks"*) echo pending ;;
   esac
 }
@@ -257,7 +369,7 @@ new_case claimed-pr-slow-claims
 cat >"$case_dir/rules.sh" <<'EOF'
 respond() {
   case "$*" in
-    "pr list"*) printf '116\n117\n' ;;
+    "pr list"*) printf 'review\t116\ta\nreview\t117\tb\n' ;;
     "pr checks"*) echo pending ;;
   esac
 }
@@ -451,10 +563,10 @@ review_rules() { # head commit, [changed file]
   cat >"$case_dir/rules.sh" <<EOF
 respond() {
   case "\$*" in
-    "pr list"*) printf "\${FIRST:+\$FIRST\tsrc/first.sh\n}116\t${2:-src/example.sh}\n" ;;
+    "pr list"*) printf "\${HELD_FILES:+none\t100\t\$HELD_FILES\n}\${FIRST:+review\t\$FIRST\tsrc/first.sh\n}review\t116\t${2:-src/example.sh}\n" ;;
     "pr checks \$FIRST "*) echo "\${FIRST_CHECKS:-}" ;;
     "pr view \$FIRST --repo $REPO --json commits"*) date -u -d "\${FIRST_AGE:-0} minutes ago" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-"\${FIRST_AGE:-0}"M +%Y-%m-%dT%H:%M:%SZ ;;
-    "pr view 100 --repo $REPO --json state,files"*) echo "\${HELD_FILES:-}" ;;
+    "pr view 116 --repo $REPO --json author,"*) echo "\${OWN_PULL:-true}" ;;
     "pr view 116 --repo $REPO --json headRefOid,baseRefName"*) echo "dev $1" ;;
     "pr view 116 --repo $REPO --json headRefOid"*) echo $1 ;;
     "pr view 116 --repo $REPO --json mergeable"*) echo "\${MERGEABLE:-MERGEABLE}" ;;
@@ -466,6 +578,8 @@ respond() {
 }
 EOF
 }
+
+approve() { echo "echo 'VERDICT: APPROVE $sha'" >"$case_dir/claude-action.sh"; }
 
 new_case review-approves
 review_rules "$sha"
@@ -480,8 +594,17 @@ new_case command-minutes
 review_rules "$sha"
 echo "echo 'VERDICT: APPROVE $sha'" >"$case_dir/claude-action.sh"
 echo "AGENT_COMMAND_MINUTES=30" >>"$case_dir/machine.conf"
-run agent-slot.sh review
+run agent-slot.sh review "$REPO" 116
 check "the machine config sets how long a shell command of an agent may run" claude_ran "TIMEOUT=1800000/1800000"
+
+# A number never passes the guard: only a pull request of the owner, not from a fork, into dev.
+new_case review-number-guard
+review_rules "$sha"
+approve
+OWN_PULL=false run review-next-pr.sh 116
+check "a number of another author's pull request gets no review" claude_never_ran
+OWN_PULL=false run fix-next-pr.sh 116
+check "a number of another author's pull request gets no fix agent" claude_never_ran
 
 new_case review-approves-other-commit
 review_rules "$sha"
@@ -492,7 +615,6 @@ check "an approval of another commit waits for the owner" logged "--add-label ne
 check "an approval of another commit does not add needs-owner" not_logged "--add-label needs-owner"
 
 # A gate stops only the merge: the review still runs and posts its findings, and the owner merges.
-approve() { echo "echo 'VERDICT: APPROVE $sha'" >"$case_dir/claude-action.sh"; }
 
 new_case review-engine-guard
 review_rules "$sha" .minion/config.sh
@@ -568,6 +690,14 @@ FIRST=115 FIRST_AGE=5 run review-next-pr.sh
 check "a pull request without checks waits a while" not_logged "pr edit 115"
 check "the next pull request gets its review meanwhile" claude_ran "/minion:review-pr 116"
 
+# GitHub runs no CI on a pull request with a conflict, so the missing checks are no reason to wait.
+new_case ci-missing-conflict
+review_rules "$sha"
+sed -i.bak 's/"pr checks"\*) echo pass ;;/"pr checks"*) ;;/' "$case_dir/rules.sh"
+MERGEABLE=CONFLICTING run review-next-pr.sh
+check "a conflict without checks goes to the fix agent" logged "pr edit 116 --repo $REPO --add-label changes-requested"
+check "a conflict without checks does not wait for the owner" not_logged "--add-label needs-input"
+
 new_case ci-missing-old
 review_rules "$sha"
 approve
@@ -623,7 +753,7 @@ fix_rules() { # labels, whether an owner comment waits
   cat >"$case_dir/rules.sh" <<EOF
 respond() {
   case "\$*" in
-    "pr list"*) echo 116 ;;
+    "pr list"*) printf 'fix\t116\ta\n' ;;
     "pr view 116 --repo $REPO --json headRefName"*) echo issue-116 ;;
     "pr view 116 --repo $REPO --json headRefOid"*) git --git-dir="$origin" rev-parse issue-116 ;;
     "pr view 116 --repo $REPO --json body"*) echo "made-up body" ;;
@@ -802,7 +932,7 @@ new_case review-skips-owner-comment
 review_rules "$sha"
 approve
 run review-next-pr.sh
-check "the review leaves a pull request with an unanswered owner comment" logged "owner_comment_waits | not"
+check "the review leaves a pull request with an unanswered owner comment" logged 'or owner_comment_waits then "fix"'
 
 new_case notify-needs-input
 work_rules 105
@@ -962,6 +1092,7 @@ check "a skipped issue notifies the owner" notified "text=$REPO issue 103 needs 
 check "a skipped issue notifies the owner only once" test "$(grep -c "issue 103 needs you: no slot can start it" "$case_dir/curl.log")" -eq 1
 rm "$project/fix-109/draft.txt"
 git -C "$project/clone" worktree remove "$project/fix-109"
+sed -i.bak "s/'103.n104.n'/'103\\\\n'/" "$case_dir/rules.sh" # the issue that failed before comes last
 telegram work-next-issue.sh
 git -C "$project/clone" worktree remove --force "$project/issue-103"
 git -C "$project/clone" branch -q -D issue-103

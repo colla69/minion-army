@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Gives the oldest pull request of one project back to Claude when the review requested changes, or
+# Gives one pull request of a project, or the oldest that waits, back to Claude when the review requested changes, or
 # when a comment of the owner has no answer yet. needs-owner changes nothing here, because it stops only
 # the merge. With no such pull request, it stops before any call to Claude.
-# Usage: MINION_REPO=owner/name scripts/fix-next-pr.sh
+# Usage: MINION_REPO=owner/name scripts/fix-next-pr.sh [pull request number]
 { # Bash reads this block in full before it runs it, so a change to this file during a run cannot break the run.
 set -euo pipefail
 
 source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/jobs.sh"
 take_slot
 if ! load_project "${MINION_REPO:?Set MINION_REPO to owner/name.}"; then
   echo "$MINION_REPO takes no part."
@@ -14,13 +15,20 @@ if ! load_project "${MINION_REPO:?Set MINION_REPO to owner/name.}"; then
 fi
 
 lock_choice
-number=$(OWNER=$OWNER gh pr list --repo "$REPO" --state open --base dev --limit 500 \
-  --json number,author,isCrossRepository,labels,comments,reviews \
-  --jq "$OWNER_COMMENT_WAITS"'[.[] | select(.author.login == env.OWNER) | select(.isCrossRepository | not)
-    | select(([.labels[].name] | index("changes-requested"))
-      or owner_comment_waits)]
-    | sort_by(.number) | .[].number' |
-  while read -r candidate; do is_claimed "pr $candidate" || { echo "$candidate"; break; }; done || true)
+if [[ -n "${1:-}" ]]; then
+  number=$1
+  if is_claimed "pr $number"; then
+    echo "$REPO: another slot works on pull request $number."
+    exit 0
+  fi
+  if ! is_own_pull "$number"; then
+    echo "$REPO: $number is not an open pull request of $OWNER into dev." >&2
+    exit 1
+  fi
+else
+  pulls=$(open_pulls)
+  number=$(fix_jobs 1 "$pulls")
+fi
 if [[ -z "$number" ]]; then
   echo "$REPO: no pull request waits for corrections or an answer."
   exit 0
