@@ -376,6 +376,12 @@ With 5 workers and 5 fixers on one machine, polling once a minute still used up 
 limit. The agents now wait with `--interval 300`. CI takes 8 to 30 minutes, so the agent learns the
 result at most 5 minutes later.
 
+### The CI wait polls once a minute again — done on 2026-12-22
+
+The round's lookup is now the main use of the API limit, and 5 agents polling once a minute add only
+about 300 calls an hour. The owner chose to learn the CI result sooner, so the agents wait with
+`--interval 60` again.
+
 ### The agents keep their own branch up to date — done on 2026-12-14
 
 `update-pr-branches.sh` merged `dev` into each pull request branch on GitHub, once a round, from
