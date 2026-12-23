@@ -10,7 +10,8 @@
     "universal-work-discipline@personal-claude-plugin-marketplace": true,
     "universal-clean-code@personal-claude-plugin-marketplace": true,
     "craft-development@personal-claude-plugin-marketplace": true,
-    "language-conventional-commits@personal-claude-plugin-marketplace": true
+    "language-conventional-commits@personal-claude-plugin-marketplace": true,
+    "universal-llm-cost@personal-claude-plugin-marketplace": true
   },
   "extraKnownMarketplaces": {
     "personal-claude-plugin-marketplace": {
